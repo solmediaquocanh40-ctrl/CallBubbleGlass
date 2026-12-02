@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.8 — trang Cai dat (PreferenceBundle, mau ChargeGuard)
+// CallBubble Glass 1.3.9 — trang Cai dat (PreferenceBundle, mau ChargeGuard)
 #import <Preferences/PSListController.h>
 #import <Preferences/PSSpecifier.h>
 

@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.8 — khai bao dung chung (prefs, log, duong dan asset)
+// CallBubble Glass 1.3.9 — khai bao dung chung (prefs, log, duong dan asset)
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
@@ -13,6 +13,7 @@ extern NSString *const CBGCallNotification;         // Darwin notification: Spri
 // File trao doi SpringBoard <-> agent trong app (thu muc Documents dung chung, ghi nguyen tu):
 // - state: agent cong bo nguoi dang chat {app, userId, name, isGroup, ts}
 // - call: SpringBoard ra lenh goi {userId, video, nonce, ts}
+NSString *CBGSharedDir(void);
 NSString *CBGStateFilePath(void);
 NSString *CBGCallFilePath(void);
 NSString *CBGUIStateFilePath(void); // trang thai UI cho agent InCallService: {callActive, ts} — tu het han neu SpringBoard chet
@@ -54,7 +55,7 @@ void CBGSavePosition(NSString *stateKey, double fracX, double fracY);
 BOOL CBGLoadPosition(NSString *stateKey, double *fracX, double *fracY);
 
 // ===== Log =====
-// File: /var/mobile/Documents/CallBubbleGlass.log — ghi noi tiep O_APPEND, tu cat o 2 MB.
+// File: /var/tmp/CallBubbleGlass/CallBubbleGlass.log (1.3.9: thu muc dung chung moi tien trinh deu ghi duoc; ban cu o /var/mobile/Documents bi sandbox app chan) — ghi noi tiep O_APPEND, tu cat o 2 MB.
 void CBGLogWrite(NSString *line);                       // ghi truc tiep 1 dong (da co moc thoi gian)
 void CBGLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);   // log thuong
 void CBGLogD(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);  // chi ghi khi bat "Ghi log chi tiet"

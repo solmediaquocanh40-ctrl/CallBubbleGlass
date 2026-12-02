@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.8 — doc du lieu that cua may cho bang goi 4 muc.
+// CallBubble Glass 1.3.9 — doc du lieu that cua may cho bang goi 4 muc.
 // Nguyen tac: moi nguon deu co log [DATA]; nguon nao chua chac thi DO + ghi lai bang chung,
 // khong doan. Loi o bat ky nguon nao chi lam tab do trong, khong anh huong phan con lai.
 #import "CBGData.h"
@@ -126,13 +126,26 @@ void CBGLoadRecentsItems(CBGDataDone done) {
         sqlite3 *db = NULL;
         NSString *usedPath = nil;
         for (NSString *p in paths) {
-            if (sqlite3_open_v2(p.UTF8String, &db, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK) { usedPath = p; break; }
+            int orc = sqlite3_open_v2(p.UTF8String, &db, SQLITE_OPEN_READONLY, NULL);
+            if (orc == SQLITE_OK) { usedPath = p; break; }
+            // 1.3.9: ghi MA LOI sqlite (ban cu im lang nen khong ket luan duoc nguyen nhan)
+            CBGLog(@"[DATA] mo DB that bai tai %@: rc=%d (%s)", p, orc, db ? sqlite3_errmsg(db) : "khong co handle");
             if (db) { sqlite3_close(db); db = NULL; }
         }
         if (!db) {
-            CBGLog(@"[DATA] Gan day: KHONG mo duoc CallHistory DB (da thu %lu duong dan)", (unsigned long)paths.count);
-            done(@[], @"khong mo duoc CallHistory DB");
-            return;
+            // Thu them che do immutable (bo qua khoa WAL) truoc khi bo cuoc
+            {
+                NSString *uri = @"file:/var/mobile/Library/CallHistoryDB/CallHistory.storedata?immutable=1";
+                int urc = sqlite3_open_v2(uri.UTF8String, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, NULL);
+                if (urc == SQLITE_OK) { usedPath = @"immutable:CallHistory.storedata"; }
+                else { CBGLog(@"[DATA] mo DB immutable that bai: rc=%d (%s)", urc, db ? sqlite3_errmsg(db) : "?"); if (db) { sqlite3_close(db); db = NULL; } }
+            }
+            if (!db) {
+                CBGLog(@"[DATA] Gan day: KHONG mo duoc CallHistory DB (da thu %lu duong dan + immutable)", (unsigned long)paths.count);
+                done(@[], @"khong mo duoc CallHistory DB");
+                return;
+            }
+            CBGLog(@"[DATA] mo duoc CallHistory DB qua immutable");
         }
         // Doc ten cot that cua ZCALLRECORD truoc (bang chung cho vong sau neu thieu cot)
         NSMutableArray<NSString *> *cols = [NSMutableArray array];

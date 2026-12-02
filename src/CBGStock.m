@@ -42,6 +42,10 @@
     self.hasCall = any;
     [NSTimer scheduledTimerWithTimeInterval:0.7 repeats:YES block:^(NSTimer *t) { [self tick]; }];
     [self tick];
+    // 1.3.9: nhip tim xac nhan agent con song (kem duong dan file trang thai de doi chieu)
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        CBGLog(@"[InCallService] agent dang chay (tick song, doc uistate tai %@)", CBGUIStateFilePath());
+    });
 }
 
 - (void)callObserver:(CXCallObserver *)observer callChanged:(CXCall *)call {

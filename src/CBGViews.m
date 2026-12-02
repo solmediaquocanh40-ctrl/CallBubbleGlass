@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.8 — view bong bong.
+// CallBubble Glass 1.3.9 — view bong bong.
 // Nguyen tac: chi dung asset PNG lam tam kinh + 1 lop blur runtime duy nhat (khong long blur),
 // noi dung la phan tu rieng neo bang frame tinh lai trong layoutSubviews (khong khoa khung luc khoi tao).
 #import "CBGViews.h"
@@ -304,54 +304,8 @@ static id CBGMakeCAFilter(NSString *type) {
         if (!gCBGGlassLogged) { gCBGGlassLogged = YES; CBGLog(@"[GLASS] nang cap backdrop loi (%@) — giu blur mac dinh", e.name); }
     }
 }
-static BOOL gCBGMotionLogged = NO;
-- (void)playMorphBlurWithDuration:(CFTimeInterval)dur {
-    // Blur-motion khi phong/thu: gan TAM 1 filter gaussianBlur rieng (dat ten cbgMotionBlur) vao
-    // backdrop, cho inputRadius chay 16 -> 0 cung luc voi crossfade/scale cua manager, chay xong
-    // tu go filter ra — danh sach filter goc cua he thong khong bi dung vao. Loi o bat ky buoc nao
-    // thi bo qua (chuyen dong crossfade hien tai van chay nhu cu).
-    @try {
-        CALayer *layer = [self cbgBackdropLayer];
-        if (!layer) return;
-        id blur = CBGMakeCAFilter(@"gaussianBlur");
-        if (!blur) {
-            if (!gCBGMotionLogged) { gCBGMotionLogged = YES; CBGLog(@"[GLASS] blur-motion: khong tao duoc CAFilter gaussianBlur — bo qua"); }
-            return;
-        }
-        [blur setValue:@"cbgMotionBlur" forKey:@"name"];
-        [blur setValue:@16.0 forKey:@"inputRadius"];
-        NSMutableArray *filters = [layer.filters mutableCopy] ?: [NSMutableArray array];
-        for (id f in [filters copy]) {
-            @try { if ([[f valueForKey:@"name"] isEqualToString:@"cbgMotionBlur"]) [filters removeObject:f]; } @catch (NSException *e) {}
-        }
-        [filters addObject:blur];
-        layer.filters = filters;
-        CABasicAnimation *anim = [CABasicAnimation animationWithKeyPath:@"filters.cbgMotionBlur.inputRadius"];
-        anim.fromValue = @16.0;
-        anim.toValue = @0.0;
-        anim.duration = dur;
-        anim.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
-        [layer addAnimation:anim forKey:@"cbgMotionBlurAnim"];
-        [blur setValue:@0.0 forKey:@"inputRadius"]; // gia tri model = 0: animation chay xong khong nhay hinh
-        if (!gCBGMotionLogged) {
-            gCBGMotionLogged = YES;
-            CBGLog(@"[GLASS] blur-motion: da chay animation inputRadius 16 -> 0 (%.2fs) — hieu ung chay that hay khong cho anh kiem chung bang mat", dur);
-        }
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((dur + 0.1) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            @try {
-                NSMutableArray *now = [layer.filters mutableCopy];
-                if (!now) return;
-                BOOL changed = NO;
-                for (id f in [now copy]) {
-                    @try { if ([[f valueForKey:@"name"] isEqualToString:@"cbgMotionBlur"]) { [now removeObject:f]; changed = YES; } } @catch (NSException *e) {}
-                }
-                if (changed) layer.filters = now;
-            } @catch (NSException *e) {}
-        });
-    } @catch (NSException *e) {
-        if (!gCBGMotionLogged) { gCBGMotionLogged = YES; CBGLog(@"[GLASS] blur-motion loi (%@) — bo qua, giu crossfade", e.name); }
-    }
-}
+// 1.3.9: DA XOA playMorphBlurWithDuration — anh bao nen bi CHOP 1 cai moi lan mo bang/phong thu.
+// Bong bong dung blur nen TINH mac dinh; do mo van theo Cai dat > Do trong suot kinh.
 - (void)layoutSubviews {
     [super layoutSubviews];
     _blurView.frame = self.bounds;
@@ -1188,7 +1142,7 @@ static BOOL gCBGMotionLogged = NO;
         _discView = [[UIImageView alloc] initWithImage:CBGAssetImage(@"glass_launcher_bg")];
         _discView.contentMode = UIViewContentModeScaleAspectFit;
         [self addSubview:_discView];
-        _glyphView = [[UIImageView alloc] initWithImage:CBGGlyph(@"phone.fill", 13, [UIColor whiteColor])];
+        _glyphView = [[UIImageView alloc] initWithImage:CBGGlyph(@"phone.fill", 26, [UIColor whiteColor])]; // 1.3.9: glyph theo dia 64 (ban 32 dung 13)
         _glyphView.contentMode = UIViewContentModeCenter;
         [self addSubview:_glyphView];
         _dotView = [[UIView alloc] init];
@@ -1217,7 +1171,7 @@ static BOOL gCBGMotionLogged = NO;
     self.dotView.frame = CGRectMake(self.bounds.size.width - 9, self.bounds.size.height - 9, 6, 6);
 }
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
-    // Icon nho 32 nhung vung cham giu rong 52 cho de bam
+    // Vung cham mo rong them 10pt quanh dia 64 cho de bam
     return CGRectContainsPoint(CGRectInset(self.bounds, -10, -10), point);
 }
 - (void)updateWithState:(CBGDisplayState *)state {}
@@ -1343,7 +1297,11 @@ static NSString *CBGPanelTitle(NSInteger tab) {
         [_keypadContent addSubview:_videoBtn];
         _callBtn = [UIButton buttonWithType:UIButtonTypeCustom];
         UIImage *pill = CBGAssetImage(@"btn_call_pill_bg");
-        [_callBtn setBackgroundImage:[pill imageWithTintColor:CBGAcceptGreen()] forState:UIControlStateNormal];
+        // 1.3.9: cat 9-slice (giu nguyen 2 dau tron 28pt, chi gian phan giua) — ban cu keo gian
+        // ca anh 220x56 vao khung nut 176x56 nen vien bi bop meo (anh bao "lem vien")
+        UIImage *pillSliced = [[pill imageWithTintColor:CBGAcceptGreen()]
+            resizableImageWithCapInsets:UIEdgeInsetsMake(0, 28, 0, 28) resizingMode:UIImageResizingModeStretch];
+        [_callBtn setBackgroundImage:pillSliced forState:UIControlStateNormal];
         [_callBtn setImage:CBGGlyph(@"phone.fill", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
         [_callBtn setTitle:@"  Gọi" forState:UIControlStateNormal];
         [_callBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];

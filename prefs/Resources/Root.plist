@@ -238,7 +238,7 @@
 			<key>label</key>
 			<string>Nhật ký (để sửa lỗi)</string>
 			<key>footerText</key>
-			<string>File: /var/mobile/Documents/CallBubbleGlass.log — tự cắt ở 2 MB. Ghi nguồn cuộc gọi, khả năng đọc được, nút nào bị ẩn và vì sao, mọi thao tác và lỗi. Không ghi âm, không nội dung cuộc gọi, số điện thoại đã che bớt.</string>
+			<string>File: /var/tmp/CallBubbleGlass/CallBubbleGlass.log — tự cắt ở 2 MB. Ghi nguồn cuộc gọi, khả năng đọc được, nút nào bị ẩn và vì sao, mọi thao tác và lỗi. Không ghi âm, không nội dung cuộc gọi, số điện thoại đã che bớt.</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -280,7 +280,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>CallBubble Glass 1.3.8 — com.anhdang.callbubbleglass. Áp dụng cho SIM, FaceTime và app qua CallKit (Messenger, Zalo, WhatsApp...). Sau khi cài bản mới: respring rồi gọi thử trước khi đánh giá.</string>
+			<string>CallBubble Glass 1.3.9 — com.anhdang.callbubbleglass. Áp dụng cho SIM, FaceTime và app qua CallKit (Messenger, Zalo, WhatsApp...). Sau khi cài bản mới: respring rồi gọi thử trước khi đánh giá.</string>
 		</dict>
 	</array>
 	<key>title</key>

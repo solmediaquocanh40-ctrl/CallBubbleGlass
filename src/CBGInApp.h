@@ -7,5 +7,6 @@
 NS_ASSUME_NONNULL_BEGIN
 
 void CBGInAppStart(void);
+void CBGPhoneProbeStart(void); // 1.3.9: agent DO trong app Dien thoai (tim class hien thi USSD)
 
 NS_ASSUME_NONNULL_END

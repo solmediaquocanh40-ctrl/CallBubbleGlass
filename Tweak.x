@@ -34,6 +34,8 @@
             CBGInAppStart();
         } else if ([bid isEqualToString:@"com.apple.InCallService"]) {
             CBGInCallServiceStart();
+        } else if ([bid isEqualToString:@"com.apple.mobilephone"]) {
+            CBGPhoneProbeStart(); // 1.3.9: do class hien thi USSD trong app Dien thoai
         }
     }
 }

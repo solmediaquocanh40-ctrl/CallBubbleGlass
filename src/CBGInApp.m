@@ -547,3 +547,46 @@ void CBGInAppStart(void) {
         dispatch_async(dispatch_get_main_queue(), ^{ CBGStartAppUISuppression(); });
     });
 }
+
+#pragma mark - Agent DO trong app Dien thoai (USSD) — 1.3.9
+
+// Muc dich: ket qua *101# do app Dien thoai tu hien popup den; dump SpringBoard chi thay
+// class GUI ma (CXSendMMIOrUSSDCodeAction), khong thay class HIEN THI. Agent nay chi DO:
+// quet class chua "ussd"/"mmi" trong tien trinh com.apple.mobilephone + liet ke method
+// lien quan. KHONG hook, KHONG sua hanh vi — bang chung cho vong lam USSD tren kinh.
+static void CBGPhoneProbeScan(void) {
+    unsigned int total = 0;
+    Class *classes = objc_copyClassList(&total);
+    NSMutableArray<NSString *> *hits = [NSMutableArray array];
+    for (unsigned int i = 0; i < total; i++) {
+        NSString *n = NSStringFromClass(classes[i]);
+        NSString *low = [n lowercaseString];
+        if ([low containsString:@"ussd"] || [low containsString:@"mmi"]) [hits addObject:n];
+    }
+    if (classes) free(classes);
+    [hits sortUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    CBGLog(@"[USSD-PROBE] tim thay %lu class chua ussd/mmi trong app Dien thoai", (unsigned long)hits.count);
+    int budget = 240;
+    for (NSString *n in hits) {
+        CBGLog(@"[USSD-PROBE] class: %@", n);
+        Class cls = NSClassFromString(n);
+        unsigned int mc = 0;
+        Method *ms = class_copyMethodList(cls, &mc);
+        for (unsigned int i = 0; i < mc && budget > 0; i++) {
+            NSString *sel = NSStringFromSelector(method_getName(ms[i]));
+            NSString *low = [sel lowercaseString];
+            if ([low containsString:@"ussd"] || [low containsString:@"mmi"] || [low containsString:@"response"] || [low containsString:@"alert"]) {
+                CBGLog(@"[USSD-PROBE]   %@ :: %@", n, sel);
+                budget--;
+            }
+        }
+        if (ms) free(ms);
+    }
+    if (!hits.count) CBGLog(@"[USSD-PROBE] khong co class ussd/mmi — se mo rong tu khoa o vong sau");
+}
+
+void CBGPhoneProbeStart(void) {
+    CBGLog(@"[USSD-PROBE] agent trong app Dien thoai khoi dong (chi do USSD, khong hook)");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ CBGPhoneProbeScan(); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(8.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ CBGPhoneProbeScan(); });
+}

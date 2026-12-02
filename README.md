@@ -1,6 +1,8 @@
+1.3.9 (SUA THEO LOG 1.3.8): bo blur-motion; TU currentCalls; loa qua routeController; kenh file -> /var/tmp/CallBubbleGlass + nhip tim agent; nut Goi 9-slice; icon 64; cham goc bat/tat; cham ngoai bang thu gon; panel Zalo co URL; sqlite log ma loi + immutable; agent do USSD trong app Dien thoai; dump TUDialRequest/TUHandle.
+
 1.3.8 (SUA BUILD CBGInApp): bo delegate CXCallObserver (selector sai + SDK khong cho gan .delegate) -> polling .calls trong tick 1s. Gom 1.3.7 ben duoi.
 
-# CallBubble Glass 1.3.8 — source tweak
+# CallBubble Glass 1.3.9 — source tweak
 
 1.3.7 (ASSET NUT GOI): btn_end_pill_bg -> btn_call_pill_bg (ve lai xanh la; chi nut Goi trong bang goi dung, nhuom tint nhu cu); xoa file cu khoi bundle + assets; Ket thuc da tron tu 1.3.5. Gom 1.3.6 ben duoi.
 

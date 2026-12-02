@@ -1,9 +1,9 @@
-// CallBubble Glass 1.3.8 — CBGPrefsController + trang xem nhat ky
+// CallBubble Glass 1.3.9 — CBGPrefsController + trang xem nhat ky
 #import "CBGPrefs.h"
 
 static NSString *const kCBGDomain = @"com.anhdang.callbubbleglass";
 static NSString *const kCBGChanged = @"com.anhdang.callbubbleglass/prefsChanged";
-static NSString *const kCBGLogPath = @"/var/mobile/Documents/CallBubbleGlass.log";
+static NSString *const kCBGLogPath = @"/var/tmp/CallBubbleGlass/CallBubbleGlass.log"; // 1.3.9: khop CBGLog
 
 @implementation CBGPrefsController
 

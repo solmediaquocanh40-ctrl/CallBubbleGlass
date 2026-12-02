@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.8 — cac view bong bong (dung asset PNG + 1 lop blur runtime)
+// CallBubble Glass 1.3.9 — cac view bong bong (dung asset PNG + 1 lop blur runtime)
 #import <UIKit/UIKit.h>
 #import "CBGData.h"
 
@@ -63,7 +63,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface CBGStateView : UIView
 @property (nonatomic, weak, nullable) id<CBGBubbleDelegate> delegate;
 - (void)buildGlassWithPlate:(NSString *)plate cap:(CGFloat)cap radius:(CGFloat)radius;
-- (void)playMorphBlurWithDuration:(CFTimeInterval)dur; // blur "chay" trong luc phong/thu (filter rieng, tu don sau khi chay)
+// 1.3.9: da xoa playMorphBlurWithDuration (gay chop nen khi mo bang) — blur tinh mac dinh
 - (void)startWavePulse:(UIImageView *)wave;
 - (void)applyTransparency:(NSInteger)t; // 0..100
 - (void)updateWithState:(CBGDisplayState *)state;

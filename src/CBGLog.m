@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.8 — prefs + log + asset (CBGCommon)
+// CallBubble Glass 1.3.9 — prefs + log + asset (CBGCommon)
 #import "CBGCommon.h"
 #import <UIKit/UIKit.h>
 #include <fcntl.h>
@@ -10,9 +10,24 @@ NSString *const CBGPrefsChangedNotification = @"com.anhdang.callbubbleglass/pref
 NSString *const CBGProbeNotification = @"com.anhdang.callbubbleglass/probe";
 NSString *const CBGCallNotification = @"com.anhdang.callbubbleglass/callnow";
 
-NSString *CBGStateFilePath(void) { return @"/var/mobile/Documents/CallBubbleGlass-state.plist"; }
-NSString *CBGCallFilePath(void) { return @"/var/mobile/Documents/CallBubbleGlass-call.plist"; }
-NSString *CBGUIStateFilePath(void) { return @"/var/mobile/Documents/CallBubbleGlass-uistate.plist"; }
+// 1.3.9: kenh lien lac giua cac tien trinh chuyen ve /var/tmp/CallBubbleGlass (moi tien trinh
+// deu ghi/doc duoc). Ban <=1.3.8 dat o /var/mobile/Documents: SpringBoard ghi duoc nhung
+// Messenger/Zalo/InCallService bi sandbox chan -> agent khong ghi duoc log, khong cong bo
+// duoc nguoi dang chat, khong nhan duoc lenh goi (bang chung: 0 dong [InApp] trong moi log,
+// file state Zalo khong ton tai). Thu muc tao san quyen 0777.
+NSString *CBGSharedDir(void) {
+    static NSString *dir;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dir = @"/var/tmp/CallBubbleGlass";
+        mkdir("/var/tmp/CallBubbleGlass", 0777);
+        chmod("/var/tmp/CallBubbleGlass", 0777);
+    });
+    return dir;
+}
+NSString *CBGStateFilePath(void) { return [CBGSharedDir() stringByAppendingPathComponent:@"CallBubbleGlass-state.plist"]; }
+NSString *CBGCallFilePath(void) { return [CBGSharedDir() stringByAppendingPathComponent:@"CallBubbleGlass-call.plist"]; }
+NSString *CBGUIStateFilePath(void) { return [CBGSharedDir() stringByAppendingPathComponent:@"CallBubbleGlass-uistate.plist"]; }
 
 NSString *const CBGKeyEnabled = @"enabled";
 NSString *const CBGKeyTransparency = @"transparency";
@@ -122,7 +137,7 @@ BOOL CBGLoadPosition(NSString *stateKey, double *fracX, double *fracY) {
 }
 
 // ===== Log =====
-static NSString *CBGLogPath(void) { return @"/var/mobile/Documents/CallBubbleGlass.log"; }
+static NSString *CBGLogPath(void) { return [CBGSharedDir() stringByAppendingPathComponent:@"CallBubbleGlass.log"]; } // 1.3.9: chung 1 file log cho moi tien trinh o thu muc dung chung
 static const long kCBGLogMaxBytes = 2 * 1024 * 1024;
 
 static void CBGTrimLogIfNeeded(void) {
@@ -175,7 +190,7 @@ void CBGLogD(NSString *format, ...) {
 
 void CBGLogSessionHeader(void) {
     UIDevice *d = [UIDevice currentDevice];
-    CBGLog(@"=== CallBubble Glass 1.3.8 | iOS %@ | %@ | bat log chi tiet: %@ ===",
+    CBGLog(@"=== CallBubble Glass 1.3.9 | iOS %@ | %@ | bat log chi tiet: %@ ===",
            d.systemVersion, d.model, CBGPrefDetailedLog() ? @"CO" : @"KHONG");
 }
 
