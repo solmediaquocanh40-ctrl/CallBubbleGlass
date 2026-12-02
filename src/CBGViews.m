@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.2 — view bong bong.
+// CallBubble Glass 1.2.5 — view bong bong.
 // Nguyen tac: chi dung asset PNG lam tam kinh + 1 lop blur runtime duy nhat (khong long blur),
 // noi dung la phan tu rieng neo bang frame tinh lai trong layoutSubviews (khong khoa khung luc khoi tao).
 #import "CBGViews.h"
@@ -1000,12 +1000,12 @@ static UIImage *CBGGrayscale(UIImage *img) {
         _ringView = [[UIImageView alloc] initWithImage:CBGAssetImage(@"glass_head_ring")];
         _ringView.contentMode = UIViewContentModeScaleAspectFit;
         [self addSubview:_ringView];
-        _glyphView = [[UIImageView alloc] initWithImage:CBGGlyph(@"phone.fill", 24, CBGAcceptGreen())];
+        _glyphView = [[UIImageView alloc] initWithImage:CBGGlyph(@"phone.fill", 13, CBGAcceptGreen())];
         _glyphView.contentMode = UIViewContentModeCenter;
         [self addSubview:_glyphView];
         _dotView = [[UIView alloc] init];
         _dotView.backgroundColor = CBGMint();
-        _dotView.layer.cornerRadius = 5;
+        _dotView.layer.cornerRadius = 3;
         _dotView.layer.borderColor = [UIColor whiteColor].CGColor;
         _dotView.layer.borderWidth = 1.5;
         [self addSubview:_dotView];
@@ -1026,7 +1026,11 @@ static UIImage *CBGGrayscale(UIImage *img) {
 - (void)layoutSubviews {
     self.ringView.frame = self.bounds;
     self.glyphView.frame = self.bounds;
-    self.dotView.frame = CGRectMake(self.bounds.size.width - 15, self.bounds.size.height - 15, 10, 10);
+    self.dotView.frame = CGRectMake(self.bounds.size.width - 9, self.bounds.size.height - 9, 6, 6);
+}
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    // Icon nho 32 nhung vung cham giu rong 52 cho de bam
+    return CGRectContainsPoint(CGRectInset(self.bounds, -10, -10), point);
 }
 - (void)updateWithState:(CBGDisplayState *)state {}
 - (void)onTap { [self.delegate bubbleLauncherTap]; }

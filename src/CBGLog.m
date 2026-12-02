@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.2 — prefs + log + asset (CBGCommon)
+// CallBubble Glass 1.2.5 — prefs + log + asset (CBGCommon)
 #import "CBGCommon.h"
 #import <UIKit/UIKit.h>
 #include <fcntl.h>
@@ -20,10 +20,26 @@ NSString *const CBGKeyAutoCollapse = @"autoCollapse";
 NSString *const CBGKeyIntegrationSlot = @"integrationSlot";
 NSString *const CBGKeyDetailedLog = @"detailedLog";
 NSString *const CBGKeyLauncher = @"launcher";
+NSString *const CBGKeyOpenMethod = @"openMethod";
+NSString *const CBGKeyLauncherHidden = @"launcherHidden";
 
-static id CBGPref(NSString *key) {
+static NSDictionary *gPrefsCache;
+static void CBGLoadPrefsCache(void) {
+    NSMutableDictionary *d = [NSMutableDictionary dictionary];
+    for (NSString *k in @[CBGKeyEnabled, CBGKeyTransparency, CBGKeyMinimizeStyle, CBGKeyAutoCollapse,
+                          CBGKeyIntegrationSlot, CBGKeyDetailedLog, CBGKeyLauncher, CBGKeyOpenMethod, CBGKeyLauncherHidden]) {
+        id v = CFBridgingRelease(CFPreferencesCopyAppValue((__bridge CFStringRef)k, (__bridge CFStringRef)CBGPrefsDomain));
+        if (v) d[k] = v;
+    }
+    gPrefsCache = [d copy];
+}
+void CBGPrefsInvalidateCache(void) {
     CFPreferencesAppSynchronize((__bridge CFStringRef)CBGPrefsDomain);
-    return CFBridgingRelease(CFPreferencesCopyAppValue((__bridge CFStringRef)key, (__bridge CFStringRef)CBGPrefsDomain));
+    CBGLoadPrefsCache();
+}
+static id CBGPref(NSString *key) {
+    if (!gPrefsCache) CBGPrefsInvalidateCache();
+    return gPrefsCache[key];
 }
 static BOOL CBGPrefBool(NSString *key, BOOL def) {
     id v = CBGPref(key);
@@ -34,6 +50,23 @@ BOOL CBGPrefAutoCollapse(void) { return CBGPrefBool(CBGKeyAutoCollapse, YES); }
 BOOL CBGPrefIntegrationSlot(void) { return CBGPrefBool(CBGKeyIntegrationSlot, NO); }
 BOOL CBGPrefDetailedLog(void) { return CBGPrefBool(CBGKeyDetailedLog, YES); }
 BOOL CBGPrefLauncher(void) { return CBGPrefBool(CBGKeyLauncher, YES); }
+NSInteger CBGPrefOpenMethod(void) {
+    id v = CBGPref(CBGKeyOpenMethod);
+    NSInteger s = v ? [v integerValue] : 2;
+    if (s < 0 || s > 2) s = 2;
+    return s;
+}
+BOOL CBGPrefLauncherHidden(void) { return CBGPrefBool(CBGKeyLauncherHidden, NO); }
+void CBGSetPrefBool(NSString *key, BOOL value) {
+    CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)@(value),
+                             (__bridge CFStringRef)CBGPrefsDomain);
+    CFPreferencesAppSynchronize((__bridge CFStringRef)CBGPrefsDomain);
+    if (gPrefsCache) {
+        NSMutableDictionary *d = [gPrefsCache mutableCopy];
+        d[key] = @(value);
+        gPrefsCache = [d copy];
+    }
+}
 NSInteger CBGPrefTransparency(void) {
     id v = CBGPref(CBGKeyTransparency);
     NSInteger t = v ? [v integerValue] : 70;
@@ -118,7 +151,7 @@ void CBGLogD(NSString *format, ...) {
 
 void CBGLogSessionHeader(void) {
     UIDevice *d = [UIDevice currentDevice];
-    CBGLog(@"=== CallBubble Glass 1.2.2 | iOS %@ | %@ | bat log chi tiet: %@ ===",
+    CBGLog(@"=== CallBubble Glass 1.2.5 | iOS %@ | %@ | bat log chi tiet: %@ ===",
            d.systemVersion, d.model, CBGPrefDetailedLog() ? @"CO" : @"KHONG");
 }
 

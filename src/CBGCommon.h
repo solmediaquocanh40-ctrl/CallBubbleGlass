@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.2 — khai bao dung chung (prefs, log, duong dan asset)
+// CallBubble Glass 1.2.5 — khai bao dung chung (prefs, log, duong dan asset)
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
@@ -23,8 +23,12 @@ extern NSString *const CBGKeyAutoCollapse;   // BOOL, mac dinh YES (the lon de y
 extern NSString *const CBGKeyIntegrationSlot;// BOOL, mac dinh NO (o dia du phong cho tweak khac)
 extern NSString *const CBGKeyDetailedLog;    // BOOL, mac dinh YES
 extern NSString *const CBGKeyLauncher;       // BOOL, mac dinh YES (nut khoi dong khi chua co cuoc goi)
+extern NSString *const CBGKeyOpenMethod;     // NSNumber: 0 = chi nut noi, 1 = chi cham goc trai thanh trang thai, 2 = ca hai (mac dinh 2)
+extern NSString *const CBGKeyLauncherHidden; // BOOL, mac dinh NO (anh da keo nut khoi dong vao dau X de an)
 
-// Doc prefs hien tai (co ap dung mac dinh)
+// Doc prefs: gia tri duoc CACHE trong RAM, chi nap lai khi goi CBGPrefsInvalidateCache
+// (khoi dong + thong bao prefs thay doi) — tranh CFPreferencesAppSynchronize lien tuc tren main thread
+void CBGPrefsInvalidateCache(void);
 BOOL CBGPrefEnabled(void);
 NSInteger CBGPrefTransparency(void);
 NSInteger CBGPrefMinimizeStyle(void);
@@ -32,6 +36,9 @@ BOOL CBGPrefAutoCollapse(void);
 BOOL CBGPrefIntegrationSlot(void);
 BOOL CBGPrefDetailedLog(void);
 BOOL CBGPrefLauncher(void);
+NSInteger CBGPrefOpenMethod(void);
+BOOL CBGPrefLauncherHidden(void);
+void CBGSetPrefBool(NSString *key, BOOL value); // ghi pref + cap nhat cache ngay
 
 // Vi tri da nho theo trang thai (luu dang "fracX,fracY" 0..1)
 void CBGSavePosition(NSString *stateKey, double fracX, double fracY);

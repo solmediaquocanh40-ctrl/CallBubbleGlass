@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.2 — CBGPrefsController + trang xem nhat ky
+// CallBubble Glass 1.2.5 — CBGPrefsController + trang xem nhat ky
 #import "CBGPrefs.h"
 
 static NSString *const kCBGDomain = @"com.anhdang.callbubbleglass";
@@ -31,6 +31,10 @@ static NSString *const kCBGLogPath = @"/var/mobile/Documents/CallBubbleGlass.log
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
     CFPreferencesSetAppValue((__bridge CFStringRef)[specifier propertyForKey:@"key"],
                              (__bridge CFPropertyListRef)value, (__bridge CFStringRef)kCBGDomain);
+    // Bat lai cong tac nut khoi dong -> xoa co "da keo vao dau X an" de nut hien lai
+    if ([[specifier propertyForKey:@"key"] isEqualToString:@"launcher"] && [value boolValue]) {
+        CFPreferencesSetAppValue(CFSTR("launcherHidden"), (__bridge CFPropertyListRef)@NO, (__bridge CFStringRef)kCBGDomain);
+    }
     CFPreferencesAppSynchronize((__bridge CFStringRef)kCBGDomain);
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                          (__bridge CFStringRef)kCBGChanged, NULL, NULL, true);

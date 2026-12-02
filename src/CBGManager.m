@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.2 — CBGManager.
+// CallBubble Glass 1.2.5 — CBGManager.
 // Co che: CXCallObserver (CallKit) nghe moi cuoc goi; nguon + kha nang doc bang cach do
 // TUCall o runtime (co du phong + ghi log day du) vi CallKit cong khai khong cho 2 thong tin nay.
 #import "CBGManager.h"
@@ -36,6 +36,10 @@ typedef NS_ENUM(NSInteger, CBGLvl) {
 @property (nonatomic, strong) CBGLauncherView *launcherView;
 @property (nonatomic, strong) CBGDialerView *dialerView;
 @property (nonatomic, strong) CBGAppCallView *appCallView;
+@property (nonatomic, strong) UIView *statusZoneView;
+@property (nonatomic, strong) UIView *dismissZoneView;
+@property (nonatomic, strong) UILabel *dismissLabel;
+@property (nonatomic, assign) BOOL dismissHot;
 @property (nonatomic, strong) NSMutableString *dialNumber;
 @property (nonatomic, assign) BOOL dialerOpen;
 @property (nonatomic, assign) BOOL appPanelOpen;
@@ -87,13 +91,39 @@ typedef NS_ENUM(NSInteger, CBGLvl) {
 
 #pragma mark - Khoi dong
 
+static NSTimeInterval gCBGLastMainPing = 0;
+static NSString *gCBGLastAction = @"(chua co)";
+static BOOL gCBGWedgeReported = NO;
+
 - (void)start {
     if (self.started) return;
     self.started = YES;
+    CBGPrefsInvalidateCache();
+    // Canh gac main thread: timer tren main cap nhat moc ping; 1 timer nen kiem tra —
+    // main dung >20s thi ghi log kem hanh dong cuoi (phuc vu chan doan watchdog nhu vu 18:29)
+    gCBGLastMainPing = [NSDate date].timeIntervalSince1970;
+    [NSTimer scheduledTimerWithTimeInterval:5.0 repeats:YES block:^(NSTimer *t) {
+        gCBGLastMainPing = [NSDate date].timeIntervalSince1970;
+        if (gCBGWedgeReported) { gCBGWedgeReported = NO; CBGLog(@"[CANH GAC] main thread da phan hoi lai"); }
+    }];
+    static dispatch_once_t hbOnce;
+    dispatch_once(&hbOnce, ^{
+        dispatch_source_t src = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+        dispatch_source_set_timer(src, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)), (uint64_t)(5.0 * NSEC_PER_SEC), (uint64_t)(1.0 * NSEC_PER_SEC));
+        dispatch_source_set_event_handler(src, ^{
+            NSTimeInterval gap = [NSDate date].timeIntervalSince1970 - gCBGLastMainPing;
+            if (gap > 20.0 && !gCBGWedgeReported) {
+                gCBGWedgeReported = YES;
+                CBGLog(@"[CANH GAC] MAIN THREAD KHONG PHAN HOI da %.0fs — hanh dong cuoi cua manager: %@", gap, gCBGLastAction);
+            }
+        });
+        dispatch_resume(src);
+    });
     CBGLogSessionHeader();
-    CBGLog(@"Khoi dong: trong suot=%ld, kieu thu nho=%ld, tu thu the=%@, o mo rong=%@",
+    CBGLog(@"Khoi dong: trong suot=%ld, kieu thu nho=%ld, tu thu the=%@, o mo rong=%@, cach mo=%ld",
            (long)CBGPrefTransparency(), (long)CBGPrefMinimizeStyle(),
-           CBGPrefAutoCollapse() ? @"BAT" : @"TAT", CBGPrefIntegrationSlot() ? @"BAT" : @"TAT");
+           CBGPrefAutoCollapse() ? @"BAT" : @"TAT", CBGPrefIntegrationSlot() ? @"BAT" : @"TAT",
+           (long)CBGPrefOpenMethod());
     CBGLog(@"Backdrop: blur + bao hoa (duong du phong v1.2) — khuc xa displacement CHUA kich hoat o v1, cho kiem chung tren may");
 
     self.observer = [[CXCallObserver alloc] init];
@@ -103,7 +133,7 @@ typedef NS_ENUM(NSInteger, CBGLvl) {
     UIScreen *screen = [UIScreen mainScreen];
     self.window = [[CBGWindow alloc] initWithFrame:screen.bounds];
     // iOS 16 SpringBoard chay theo scene: cua so khong gan scene co the khong duoc ket xuat
-    // (ban 1.2.2: log bao da hien nhung man hinh khong thay gi). Gan scene dang active.
+    // (ban 1.2.5: log bao da hien nhung man hinh khong thay gi). Gan scene dang active.
     UIWindowScene *activeScene = nil;
     for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
         if (![s isKindOfClass:[UIWindowScene class]]) continue;
@@ -111,7 +141,7 @@ typedef NS_ENUM(NSInteger, CBGLvl) {
         if (!activeScene) activeScene = (UIWindowScene *)s;
     }
     if (activeScene) self.window.windowScene = activeScene;
-    self.window.windowLevel = 5000; // tren app + tren man hinh goi goc (1.2.2 de 1200 — nghi bi nam duoi be mat he thong)
+    self.window.windowLevel = 5000; // tren app + tren man hinh goi goc (1.2.5 de 1200 — nghi bi nam duoi be mat he thong)
     self.window.backgroundColor = [UIColor clearColor];
     self.hostVC = [[UIViewController alloc] init];
     self.hostVC.view.backgroundColor = [UIColor clearColor];
@@ -159,7 +189,7 @@ static void CBGPrefsChangedCallback(CFNotificationCenterRef center, void *observ
     self.edgeHeadView = [[CBGEdgeHeadView alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
     self.edgeTabView = [[CBGEdgeTabView alloc] initWithFrame:CGRectMake(0, 0, 24, 72)];
     self.fanView = [[CBGFanView alloc] initWithFrame:CGRectZero];
-    self.launcherView = [[CBGLauncherView alloc] initWithFrame:CGRectMake(0, 0, 64, 64)];
+    self.launcherView = [[CBGLauncherView alloc] initWithFrame:CGRectMake(0, 0, 32, 32)];
     self.dialerView = [[CBGDialerView alloc] initWithFrame:CGRectMake(0, 0, 342, 612)];
     self.appCallView = [[CBGAppCallView alloc] initWithFrame:CGRectMake(0, 0, 342, 520)];
     NSArray *views = @[self.incomingView, self.miniView, self.expandedView, self.keypadView, self.slimView,
@@ -172,6 +202,37 @@ static void CBGPrefsChangedCallback(CFNotificationCenterRef center, void *observ
     }
     self.fanView.delegate = self;
     self.expandedView.showIntegrationSlot = CBGPrefIntegrationSlot();
+    // Vung cham mo bang goi o goc trai thanh trang thai (trong suot, chi bat cham)
+    self.statusZoneView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 150, 47)];
+    self.statusZoneView.backgroundColor = [UIColor clearColor];
+    self.statusZoneView.hidden = YES;
+    [self.statusZoneView addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onStatusZoneTap)]];
+    [host addSubview:self.statusZoneView];
+    // Dau X o day man hinh (duoi thanh dock): hien khi keo nut khoi dong — tha vao la an nut
+    self.dismissZoneView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 64, 64)];
+    self.dismissZoneView.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.62];
+    self.dismissZoneView.layer.cornerRadius = 32;
+    self.dismissZoneView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
+    self.dismissZoneView.layer.borderWidth = 1;
+    UIImageView *xGlyph = [[UIImageView alloc] initWithImage:CBGGlyph(@"xmark", 22, [UIColor whiteColor])];
+    xGlyph.contentMode = UIViewContentModeCenter;
+    xGlyph.frame = self.dismissZoneView.bounds;
+    xGlyph.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.dismissZoneView addSubview:xGlyph];
+    self.dismissZoneView.hidden = YES;
+    self.dismissZoneView.alpha = 0;
+    [host addSubview:self.dismissZoneView];
+    self.dismissLabel = [[UILabel alloc] init];
+    self.dismissLabel.text = @"  Thả để ẩn nút  ";
+    self.dismissLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    self.dismissLabel.textColor = [UIColor whiteColor];
+    self.dismissLabel.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.55];
+    self.dismissLabel.layer.cornerRadius = 11;
+    self.dismissLabel.clipsToBounds = YES;
+    self.dismissLabel.textAlignment = NSTextAlignmentCenter;
+    self.dismissLabel.hidden = YES;
+    self.dismissLabel.alpha = 0;
+    [host addSubview:self.dismissLabel];
     [self applyTransparencyToViews];
 }
 
@@ -183,6 +244,8 @@ static void CBGPrefsChangedCallback(CFNotificationCenterRef center, void *observ
 }
 
 - (void)reloadPrefs {
+    CBGPrefsInvalidateCache();
+    gCBGLastAction = @"nap lai prefs";
     CBGLogD(@"Prefs thay doi -> nap lai (trong suot=%ld, kieu thu nho=%ld, bat=%@)",
             (long)CBGPrefTransparency(), (long)CBGPrefMinimizeStyle(), CBGPrefEnabled() ? @"CO" : @"KHONG");
     [self applyTransparencyToViews];
@@ -274,6 +337,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
 #pragma mark - Trang thai cuoc goi
 
 - (void)callObserver:(CXCallObserver *)callObserver callChanged:(CXCall *)call {
+    gCBGLastAction = @"CallKit: cuoc goi thay doi";
     CBGLogD(@"CallKit: cuoc goi thay doi (uuid=%@, di=%@, ket noi=%@, giu=%@, ket thuc=%@)",
             call.UUID.UUIDString, call.isOutgoing ? @"CO" : @"KHONG",
             call.hasConnected ? @"CO" : @"CHUA", call.isOnHold ? @"CO" : @"KHONG", call.hasEnded ? @"ROI" : @"CHUA");
@@ -519,6 +583,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
                         self.minimizedView, self.headView, self.edgeHeadView, self.edgeTabView, self.dialerView, self.appCallView]) {
         v.hidden = YES;
     }
+    self.statusZoneView.hidden = YES;
     self.dialerOpen = NO;
     self.appPanelOpen = NO;
     [self.fanView dismissFan];
@@ -635,20 +700,83 @@ static id CBGSafeKVC(id obj, NSString *key) {
 
 #pragma mark - Keo tha + hít mep + tu thu
 
+- (CGPoint)dismissZoneCenter {
+    CGRect b = self.hostVC.view.bounds;
+    return CGPointMake(b.size.width / 2.0, b.size.height - 52);
+}
+
+- (void)showDismissZone:(BOOL)show {
+    if (show) {
+        CGPoint c = [self dismissZoneCenter];
+        self.dismissZoneView.center = c;
+        self.dismissLabel.frame = CGRectMake(c.x - 60, c.y - 78, 120, 22);
+        self.dismissZoneView.hidden = NO;
+        self.dismissLabel.hidden = NO;
+        self.dismissZoneView.transform = CGAffineTransformMakeScale(0.6, 0.6);
+        [self.hostVC.view bringSubviewToFront:self.dismissZoneView];
+        [self.hostVC.view bringSubviewToFront:self.dismissLabel];
+        [UIView animateWithDuration:0.25 delay:0 usingSpringWithDamping:0.75 initialSpringVelocity:0
+                            options:UIViewAnimationOptionCurveEaseOut
+                         animations:^{ self.dismissZoneView.alpha = 1; self.dismissLabel.alpha = 1;
+                                        self.dismissZoneView.transform = CGAffineTransformIdentity; } completion:nil];
+    } else {
+        [UIView animateWithDuration:0.18 animations:^{ self.dismissZoneView.alpha = 0; self.dismissLabel.alpha = 0; }
+                         completion:^(BOOL f) { self.dismissZoneView.hidden = YES; self.dismissLabel.hidden = YES; }];
+        self.dismissHot = NO;
+        self.dismissZoneView.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.62];
+    }
+}
+
+- (void)dismissLauncherToZone {
+    CBGSetPrefBool(CBGKeyLauncherHidden, YES);
+    CBGLog(@"Nut khoi dong: anh da tha vao dau X -> AN nut (hien lai: tat/bat cong tac nut khoi dong trong Cai dat, hoac dung cham goc trai status bar de mo tam)");
+    CGPoint c = [self dismissZoneCenter];
+    [UIView animateWithDuration:0.22 animations:^{
+        self.launcherView.center = c;
+        self.launcherView.transform = CGAffineTransformMakeScale(0.1, 0.1);
+        self.launcherView.alpha = 0;
+    } completion:^(BOOL f) {
+        self.launcherView.hidden = YES;
+        self.launcherView.transform = CGAffineTransformIdentity;
+        self.launcherView.alpha = 1;
+        [self showDismissZone:NO];
+        [self updateLauncherVisibility];
+    }];
+}
+
 - (void)onPan:(UIPanGestureRecognizer *)pan {
     UIView *view = pan.view;
     if (!view) return;
     [self noteInteraction];
     static CGPoint startCenter;
+    BOOL isLauncher = (view == self.launcherView);
     if (pan.state == UIGestureRecognizerStateBegan) {
         startCenter = view.center;
         view.alpha = 1.0;
+        if (isLauncher) [self showDismissZone:YES];
     }
     CGPoint t = [pan translationInView:self.hostVC.view];
     if (pan.state == UIGestureRecognizerStateChanged) {
         view.center = CGPointMake(startCenter.x + t.x, startCenter.y + t.y);
         [self clampViewToSafeArea:view];
+        if (isLauncher) {
+            CGFloat d = hypot(view.center.x - [self dismissZoneCenter].x, view.center.y - [self dismissZoneCenter].y);
+            BOOL hot = d < 72;
+            if (hot != self.dismissHot) {
+                self.dismissHot = hot;
+                [UIView animateWithDuration:0.15 animations:^{
+                    self.dismissZoneView.backgroundColor = hot ? [UIColor colorWithRed:1.0 green:0.27 blue:0.23 alpha:0.9]
+                                                                 : [UIColor colorWithWhite:0.08 alpha:0.62];
+                    self.dismissZoneView.transform = hot ? CGAffineTransformMakeScale(1.18, 1.18) : CGAffineTransformIdentity;
+                }];
+            }
+        }
     } else if (pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled) {
+        if (isLauncher) {
+            BOOL drop = (pan.state == UIGestureRecognizerStateEnded) && self.dismissHot;
+            if (drop) { [self dismissLauncherToZone]; return; }
+            [self showDismissZone:NO];
+        }
         CGRect b = self.hostVC.view.bounds;
         // Vuot vao mep khi dang o nac nho (thu nho/thanh gon) -> sut ve nac 1 (nut mep)
         BOOL nearEdge = view.center.x < 44 || view.center.x > b.size.width - 44;
@@ -938,8 +1066,23 @@ static id CBGSafeKVC(id obj, NSString *key) {
 
 #pragma mark - Khoi dong chu dong goi (nut khoi dong + ban phim quay so)
 
+- (void)onStatusZoneTap {
+    gCBGLastAction = @"cham goc trai thanh trang thai";
+    CBGLog(@"Mo bang goi: cham goc trai thanh trang thai");
+    [self bubbleLauncherTap];
+}
+
 - (void)updateLauncherVisibility {
-    BOOL show = CBGPrefEnabled() && CBGPrefLauncher() && self.mode == CBGModeNone && !self.dialerOpen && !self.appPanelOpen;
+    NSInteger method = CBGPrefOpenMethod(); // 0 = chi nut noi, 1 = chi cham goc trai status bar, 2 = ca hai
+    BOOL base = CBGPrefEnabled() && CBGPrefLauncher() && self.mode == CBGModeNone && !self.dialerOpen && !self.appPanelOpen;
+    BOOL showZone = base && method != 0; // vung status bar van song ke ca khi nut noi da bi keo vao X an di
+    BOOL show = base && !CBGPrefLauncherHidden() && method != 1;
+    self.statusZoneView.hidden = !showZone;
+    if (showZone) {
+        CGFloat top = self.window.safeAreaInsets.top > 0 ? self.window.safeAreaInsets.top : 47;
+        self.statusZoneView.frame = CGRectMake(0, 0, 150, top);
+        [self.hostVC.view bringSubviewToFront:self.statusZoneView];
+    }
     if (!show) {
         self.launcherView.hidden = YES;
         return;
@@ -955,7 +1098,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
         if (CBGLoadPosition(@"launcher", &fx, &fy)) {
             self.launcherView.center = CGPointMake(fx * b.size.width, fy * b.size.height);
         } else {
-            self.launcherView.center = CGPointMake(b.size.width - 32 - 8, b.size.height * 0.45);
+            self.launcherView.center = CGPointMake(b.size.width - 16 - 8, b.size.height * 0.45);
         }
         [self clampViewToSafeArea:self.launcherView];
         [self attachPanTo:self.launcherView];
@@ -997,18 +1140,23 @@ static id CBGSafeKVC(id obj, NSString *key) {
     CBGLogD(@"Ban phim quay so: dong");
 }
 
-// App dang o phia truoc (SpringBoardServices, do bang dlsym — khong do duoc thi tra nil)
+// App dang o phia truoc (hoi noi bo SpringBoard cung tien trinh — khong do duoc thi tra nil)
 static NSString *CBGFrontmostBundleID(void) {
-    typedef CFStringRef (*CBGSBFrontmostFn)(void);
-    static CBGSBFrontmostFn fn = NULL;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        fn = (CBGSBFrontmostFn)dlsym(RTLD_DEFAULT, "SBSCopyFrontmostApplicationDisplayIdentifier");
-    });
-    if (!fn) return nil;
-    CFStringRef ref = fn();
-    if (!ref) return nil;
-    return (__bridge_transfer NSString *)ref;
+    // Dang o TRONG SpringBoard: hoi thang SpringBoard bang method noi bo (cung tien trinh, tra loi ngay).
+    // TUYET DOI khong dung SBSCopyFrontmostApplicationDisplayIdentifier nhu ban <= 1.2.5: do la API
+    // client cua SpringBoardServices — no goi dong bo VAO SpringBoard, ma main thread cua SpringBoard
+    // lai dang cho chinh no tra loi = tu khoa chet. Bang chung may anh 2026-12-02: cham icon -> dung
+    // dung 60 giay -> watchdog giet SpringBoard (file .ips 18:29:51).
+    @try {
+        id sb = [UIApplication sharedApplication];
+        SEL sel = NSSelectorFromString(@"_accessibilityFrontMostApplication");
+        if ([sb respondsToSelector:sel]) {
+            id app = ((id (*)(id, SEL))objc_msgSend)(sb, sel);
+            id bid = CBGSafeKVC(app, @"bundleIdentifier");
+            if ([bid isKindOfClass:[NSString class]]) return bid;
+        }
+    } @catch (NSException *e) {}
+    return nil;
 }
 
 // Bang app chat ma nut khoi dong nhan dien theo ngu canh (primaryURL/chatURL co the khong co -> mo thang app)
@@ -1151,7 +1299,9 @@ static NSString *CBGFrontmostBundleID(void) {
 
 - (void)bubbleLauncherTap {
     // Theo ngu canh: dang o trong app chat thi mo panel "Goi qua <app>", con lai mo ban phim quay so SIM
+    gCBGLastAction = @"cham nut khoi dong: dang do app phia truoc";
     NSString *front = CBGFrontmostBundleID();
+    gCBGLastAction = @"cham nut khoi dong: da do xong app phia truoc";
     NSDictionary *info = front.length ? [self chatAppInfoForBundleID:front] : nil;
     CBGLog(@"Nut khoi dong: app phia truoc = %@ -> %@",
            front ?: @"(khong do duoc)",

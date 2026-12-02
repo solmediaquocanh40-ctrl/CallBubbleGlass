@@ -34,7 +34,33 @@
 			<key>key</key>
 			<string>launcher</string>
 			<key>label</key>
-			<string>Hiện nút khởi động khi không có cuộc gọi (chạm để quay số ngay từ bong bóng)</string>
+			<string>Hiện nút khởi động khi không có cuộc gọi (chạm để quay số ngay từ bong bóng). Kéo nút vào dấu X ở đáy màn hình để ẩn — tắt rồi bật lại công tắc này để hiện lại</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>2</integer>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>openMethod</string>
+			<key>label</key>
+			<string>Cách mở bảng gọi</string>
+			<key>titles</key>
+			<array>
+				<string>Chỉ nút nổi nhỏ</string>
+				<string>Chỉ chạm góc trái thanh trạng thái</string>
+				<string>Cả hai cách</string>
+			</array>
+			<key>values</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -174,7 +200,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>CallBubble Glass 1.2.2 — com.anhdang.callbubbleglass. Áp dụng cho SIM, FaceTime và app qua CallKit (Messenger, Zalo, WhatsApp...). Sau khi cài bản mới: respring rồi gọi thử trước khi đánh giá.</string>
+			<string>CallBubble Glass 1.2.5 — com.anhdang.callbubbleglass. Áp dụng cho SIM, FaceTime và app qua CallKit (Messenger, Zalo, WhatsApp...). Sau khi cài bản mới: respring rồi gọi thử trước khi đánh giá.</string>
 		</dict>
 	</array>
 	<key>title</key>
