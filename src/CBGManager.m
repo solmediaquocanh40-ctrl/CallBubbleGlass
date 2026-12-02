@@ -1,4 +1,4 @@
-// CallBubble Glass 1.0.2 — CBGManager.
+// CallBubble Glass 1.2.0 — CBGManager.
 // Co che: CXCallObserver (CallKit) nghe moi cuoc goi; nguon + kha nang doc bang cach do
 // TUCall o runtime (co du phong + ghi log day du) vi CallKit cong khai khong cho 2 thong tin nay.
 #import "CBGManager.h"
@@ -9,6 +9,7 @@
 #import <UserNotifications/UserNotifications.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
+#import <dlfcn.h>
 
 static void CBGPrefsChangedCallback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo);
 
@@ -34,8 +35,15 @@ typedef NS_ENUM(NSInteger, CBGLvl) {
 @property (nonatomic, strong) CBGFanView *fanView;
 @property (nonatomic, strong) CBGLauncherView *launcherView;
 @property (nonatomic, strong) CBGDialerView *dialerView;
+@property (nonatomic, strong) CBGAppCallView *appCallView;
 @property (nonatomic, strong) NSMutableString *dialNumber;
 @property (nonatomic, assign) BOOL dialerOpen;
+@property (nonatomic, assign) BOOL appPanelOpen;
+@property (nonatomic, copy) NSString *chatBundleID;
+@property (nonatomic, strong) NSDictionary *chatInfo;
+@property (nonatomic, assign) BOOL partnerMode;
+@property (nonatomic, copy) NSString *partnerID;
+@property (nonatomic, copy) NSString *partnerName;
 @property (nonatomic, strong) UIPanGestureRecognizer *pan;
 @property (nonatomic, assign) CBGMode mode;
 @property (nonatomic, assign) CBGLvl level;
@@ -136,9 +144,10 @@ static void CBGPrefsChangedCallback(CFNotificationCenterRef center, void *observ
     self.fanView = [[CBGFanView alloc] initWithFrame:CGRectZero];
     self.launcherView = [[CBGLauncherView alloc] initWithFrame:CGRectMake(0, 0, 64, 64)];
     self.dialerView = [[CBGDialerView alloc] initWithFrame:CGRectMake(0, 0, 342, 612)];
+    self.appCallView = [[CBGAppCallView alloc] initWithFrame:CGRectMake(0, 0, 342, 520)];
     NSArray *views = @[self.incomingView, self.miniView, self.expandedView, self.keypadView, self.slimView,
                        self.minimizedView, self.headView, self.edgeHeadView, self.edgeTabView,
-                       self.launcherView, self.dialerView];
+                       self.launcherView, self.dialerView, self.appCallView];
     for (CBGStateView *v in views) {
         v.delegate = self;
         v.hidden = YES;
@@ -151,7 +160,7 @@ static void CBGPrefsChangedCallback(CFNotificationCenterRef center, void *observ
 
 - (void)applyTransparencyToViews {
     NSInteger t = CBGPrefTransparency();
-    for (CBGStateView *v in @[self.incomingView, self.miniView, self.expandedView, self.keypadView, self.slimView, self.minimizedView, self.dialerView]) {
+    for (CBGStateView *v in @[self.incomingView, self.miniView, self.expandedView, self.keypadView, self.slimView, self.minimizedView, self.dialerView, self.appCallView]) {
         [v applyTransparency:t];
     }
 }
@@ -274,11 +283,13 @@ static id CBGSafeKVC(id obj, NSString *key) {
             else if (!ringing && c != active) ringing = c; // cuoc thu 2 dang do chuong khi 1 cuoc dang noi
         }
     }
-    // Co cuoc goi -> tat nut khoi dong + ban phim quay so ngay
+    // Co cuoc goi -> tat nut khoi dong + ban phim quay so + panel app ngay
     if (active || ringing) {
         self.launcherView.hidden = YES;
         self.dialerView.hidden = YES;
         self.dialerOpen = NO;
+        self.appCallView.hidden = YES;
+        self.appPanelOpen = NO;
     }
     // Cuoc goi di chua ket noi cung hien bong bong dang goi
     if (!active && !ringing) {
@@ -485,10 +496,11 @@ static id CBGSafeKVC(id obj, NSString *key) {
 
 - (void)hideAllViews {
     for (UIView *v in @[self.incomingView, self.miniView, self.expandedView, self.keypadView, self.slimView,
-                        self.minimizedView, self.headView, self.edgeHeadView, self.edgeTabView, self.dialerView]) {
+                        self.minimizedView, self.headView, self.edgeHeadView, self.edgeTabView, self.dialerView, self.appCallView]) {
         v.hidden = YES;
     }
     self.dialerOpen = NO;
+    self.appPanelOpen = NO;
     [self.fanView dismissFan];
     self.level = CBGLvlHidden;
 }
@@ -907,7 +919,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
 #pragma mark - Khoi dong chu dong goi (nut khoi dong + ban phim quay so)
 
 - (void)updateLauncherVisibility {
-    BOOL show = CBGPrefEnabled() && CBGPrefLauncher() && self.mode == CBGModeNone && !self.dialerOpen;
+    BOOL show = CBGPrefEnabled() && CBGPrefLauncher() && self.mode == CBGModeNone && !self.dialerOpen && !self.appPanelOpen;
     if (!show) {
         self.launcherView.hidden = YES;
         return;
@@ -959,8 +971,175 @@ static id CBGSafeKVC(id obj, NSString *key) {
     CBGLogD(@"Ban phim quay so: dong");
 }
 
+// App dang o phia truoc (SpringBoardServices, do bang dlsym — khong do duoc thi tra nil)
+static NSString *CBGFrontmostBundleID(void) {
+    typedef CFStringRef (*CBGSBFrontmostFn)(void);
+    static CBGSBFrontmostFn fn = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        fn = (CBGSBFrontmostFn)dlsym(RTLD_DEFAULT, "SBSCopyFrontmostApplicationDisplayIdentifier");
+    });
+    if (!fn) return nil;
+    CFStringRef ref = fn();
+    if (!ref) return nil;
+    return (__bridge_transfer NSString *)ref;
+}
+
+// Bang app chat ma nut khoi dong nhan dien theo ngu canh (primaryURL/chatURL co the khong co -> mo thang app)
+- (NSDictionary *)chatAppInfoForBundleID:(NSString *)bid {
+    if ([bid isEqualToString:@"com.facebook.Messenger"])
+        return @{@"name": @"Messenger", @"primaryTitle": @"Mở tab Cuộc gọi", @"primaryURL": @"fb-messenger://calls", @"chatURL": @"fb-messenger://threads"};
+    if ([bid isEqualToString:@"vn.com.vng.zingalo"])
+        return @{@"name": @"Zalo", @"primaryTitle": @"Mở Zalo để gọi", @"chatURL": @"zalo://"};
+    if ([bid isEqualToString:@"net.whatsapp.WhatsApp"])
+        return @{@"name": @"WhatsApp", @"primaryTitle": @"Mở WhatsApp để gọi", @"chatURL": @"whatsapp://"};
+    if ([bid isEqualToString:@"ph.telegra.Telegraph"])
+        return @{@"name": @"Telegram", @"primaryTitle": @"Mở Telegram để gọi", @"chatURL": @"tg://"};
+    return nil;
+}
+
+- (BOOL)openAppWithBundleID:(NSString *)bid {
+    Class wsCls = NSClassFromString(@"LSApplicationWorkspace");
+    BOOL ok = NO;
+    if (wsCls && bid.length) {
+        @try {
+            id ws = ((id (*)(id, SEL))objc_msgSend)((id)wsCls, @selector(defaultWorkspace));
+            ok = ((BOOL (*)(id, SEL, id))objc_msgSend)(ws, @selector(openApplicationWithBundleIdentifier:), bid);
+        } @catch (NSException *e) { ok = NO; }
+    }
+    return ok;
+}
+
+// Thu mo 1 URL scheme cua app chat; khong mo duoc thi mo thang app (du phong chac chan)
+- (void)openChatURL:(NSString *)urlStr orApp:(NSString *)bid appName:(NSString *)appName {
+    NSURL *url = urlStr.length ? [NSURL URLWithString:urlStr] : nil;
+    if (url && [[UIApplication sharedApplication] canOpenURL:url]) {
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+            CBGLog(@"Panel app: mo %@ -> %@", urlStr, success ? @"OK" : @"LOI");
+            if (!success) {
+                BOOL ok = [self openAppWithBundleID:bid];
+                CBGLog(@"Panel app: du phong mo thang %@ -> %@", appName, ok ? @"OK" : @"KHONG DUOC");
+            }
+        }];
+    } else {
+        BOOL ok = [self openAppWithBundleID:bid];
+        CBGLog(@"Panel app: URL %@ khong mo duoc -> mo thang %@ -> %@", urlStr ?: @"(khong co)", appName, ok ? @"OK" : @"KHONG DUOC");
+    }
+}
+
+- (void)openAppCallPanel {
+    self.appPanelOpen = YES;
+    // Zalo: agent trong app cong bo nguoi dang chat qua file trang thai — tuoi <=180s,
+    // khong phai nhom -> panel vao che do GOI THANG cho dung nguoi do
+    self.partnerMode = NO;
+    self.partnerID = nil;
+    self.partnerName = nil;
+    if ([self.chatBundleID isEqualToString:@"vn.com.vng.zingalo"]) {
+        NSDictionary *st = [NSDictionary dictionaryWithContentsOfFile:CBGStateFilePath()];
+        double age = [[NSDate date] timeIntervalSince1970] - [st[@"ts"] doubleValue];
+        if (st && [st[@"userId"] length] && ![st[@"isGroup"] boolValue] && age >= 0 && age <= 180.0) {
+            self.partnerMode = YES;
+            self.partnerID = st[@"userId"];
+            self.partnerName = [st[@"name"] length] ? st[@"name"] : @"người này";
+        } else {
+            CBGLogD(@"Panel Zalo: khong co trang thai nguoi dang chat hop le (st=%@, tuoi=%.0fs) -> che do duong tat", st ? @"co" : @"khong", age);
+        }
+    }
+    [self.appCallView configureWithAppName:self.chatInfo[@"name"] primaryTitle:self.chatInfo[@"primaryTitle"]
+                               partnerName:self.partnerMode ? self.partnerName : nil];
+    self.launcherView.hidden = YES;
+    self.appCallView.hidden = NO;
+    CGRect b = self.hostVC.view.bounds;
+    double fx, fy;
+    if (CBGLoadPosition(@"apppanel", &fx, &fy)) {
+        self.appCallView.center = CGPointMake(fx * b.size.width, fy * b.size.height);
+    } else {
+        self.appCallView.center = CGPointMake(b.size.width / 2.0, b.size.height * 0.46);
+    }
+    [self clampViewToSafeArea:self.appCallView];
+    [self attachPanTo:self.appCallView];
+    [self.hostVC.view bringSubviewToFront:self.appCallView];
+    self.appCallView.transform = CGAffineTransformMakeScale(0.92, 0.92);
+    self.appCallView.alpha = 0.6;
+    [UIView animateWithDuration:0.38 delay:0 usingSpringWithDamping:0.82 initialSpringVelocity:0
+                        options:UIViewAnimationOptionCurveEaseOut
+                     animations:^{ self.appCallView.transform = CGAffineTransformIdentity; self.appCallView.alpha = 1.0; } completion:nil];
+    CBGLog(@"Panel 'Goi qua %@': mo%@", self.chatInfo[@"name"],
+           self.partnerMode ? [NSString stringWithFormat:@" (GOI THANG: dang chat voi %@)", self.partnerName] : @"");
+}
+
+- (void)closeAppCallPanel {
+    self.appPanelOpen = NO;
+    self.partnerMode = NO;
+    self.appCallView.hidden = YES;
+    [self updateLauncherVisibility];
+    CBGLogD(@"Panel app: dong");
+}
+
+- (void)bubbleAppCallClose {
+    [self closeAppCallPanel];
+}
+
+- (void)bubbleAppCallRow:(NSInteger)row {
+    NSString *bid = self.chatBundleID;
+    NSString *appName = self.chatInfo[@"name"] ?: @"app";
+    if (self.partnerMode) {
+        if (row == 0 || row == 1) { // Goi thang thoai/video cho nguoi dang chat (qua agent trong Zalo)
+            BOOL video = (row == 1);
+            CBGLog(@"Panel app: chon GOI THANG %@ cho %@ qua Zalo", video ? @"VIDEO" : @"THOAI", self.partnerName);
+            NSDictionary *req = @{@"userId": self.partnerID ?: @"", @"video": @(video),
+                                  @"nonce": [[NSUUID UUID] UUIDString],
+                                  @"ts": @([[NSDate date] timeIntervalSince1970])};
+            [req writeToFile:CBGCallFilePath() atomically:YES];
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                 (__bridge CFStringRef)CBGCallNotification, NULL, NULL, YES);
+            [self closeAppCallPanel];
+            return;
+        }
+        if (row == 3) { // Quay so SIM
+            CBGLog(@"Panel app: nguoi dung chon quay so dien thoai (SIM)");
+            self.appPanelOpen = NO;
+            self.partnerMode = NO;
+            self.appCallView.hidden = YES;
+            [self openDialer];
+            return;
+        }
+        // row == 2: mo Zalo de goi (duong tat nhu cu)
+        [self openChatURL:self.chatInfo[@"chatURL"] orApp:bid appName:appName];
+        [self closeAppCallPanel];
+        return;
+    }
+    if (row == 2) {
+        // Quay so SIM: dong panel (khong hien lai nut khoi dong) roi mo ban phim quay so
+        CBGLog(@"Panel app: nguoi dung chon quay so dien thoai (SIM)");
+        self.appPanelOpen = NO;
+        self.appCallView.hidden = YES;
+        [self openDialer];
+        return;
+    }
+    NSString *urlStr = (row == 0) ? self.chatInfo[@"primaryURL"] : self.chatInfo[@"chatURL"];
+    CBGLog(@"Panel app: chon dong %ld (%@)", (long)row, (row == 0) ? (self.chatInfo[@"primaryTitle"] ?: @"") : @"danh sach chat");
+    [self openChatURL:urlStr orApp:bid appName:appName];
+    [self closeAppCallPanel];
+}
+
 - (void)bubbleLauncherTap {
-    [self openDialer];
+    // Theo ngu canh: dang o trong app chat thi mo panel "Goi qua <app>", con lai mo ban phim quay so SIM
+    NSString *front = CBGFrontmostBundleID();
+    NSDictionary *info = front.length ? [self chatAppInfoForBundleID:front] : nil;
+    CBGLog(@"Nut khoi dong: app phia truoc = %@ -> %@",
+           front ?: @"(khong do duoc)",
+           info ? [NSString stringWithFormat:@"mo panel 'Goi qua %@'", info[@"name"]] : @"mo ban phim quay so SIM");
+    if (info) {
+        self.chatBundleID = front;
+        self.chatInfo = info;
+        // Ban lenh cho agent trong app chat do/quyet (v2): dump ung vien + VC dang mo vao log
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             (__bridge CFStringRef)CBGProbeNotification, NULL, NULL, YES);
+        [self openAppCallPanel];
+    } else {
+        [self openDialer];
+    }
 }
 - (void)bubbleDialDigit:(NSString *)digit {
     if (self.dialNumber.length >= 20) return;

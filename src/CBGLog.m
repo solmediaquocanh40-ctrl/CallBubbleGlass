@@ -1,4 +1,4 @@
-// CallBubble Glass 1.0.2 — prefs + log + asset (CBGCommon)
+// CallBubble Glass 1.2.0 — prefs + log + asset (CBGCommon)
 #import "CBGCommon.h"
 #import <UIKit/UIKit.h>
 #include <fcntl.h>
@@ -7,6 +7,11 @@
 
 NSString *const CBGPrefsDomain = @"com.anhdang.callbubbleglass";
 NSString *const CBGPrefsChangedNotification = @"com.anhdang.callbubbleglass/prefsChanged";
+NSString *const CBGProbeNotification = @"com.anhdang.callbubbleglass/probe";
+NSString *const CBGCallNotification = @"com.anhdang.callbubbleglass/callnow";
+
+NSString *CBGStateFilePath(void) { return @"/var/mobile/Documents/CallBubbleGlass-state.plist"; }
+NSString *CBGCallFilePath(void) { return @"/var/mobile/Documents/CallBubbleGlass-call.plist"; }
 
 NSString *const CBGKeyEnabled = @"enabled";
 NSString *const CBGKeyTransparency = @"transparency";
@@ -113,7 +118,7 @@ void CBGLogD(NSString *format, ...) {
 
 void CBGLogSessionHeader(void) {
     UIDevice *d = [UIDevice currentDevice];
-    CBGLog(@"=== CallBubble Glass 1.0.2 | iOS %@ | %@ | bat log chi tiet: %@ ===",
+    CBGLog(@"=== CallBubble Glass 1.2.0 | iOS %@ | %@ | bat log chi tiet: %@ ===",
            d.systemVersion, d.model, CBGPrefDetailedLog() ? @"CO" : @"KHONG");
 }
 

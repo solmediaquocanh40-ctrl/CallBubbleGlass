@@ -1,4 +1,4 @@
-// CallBubble Glass 1.0.2 — khai bao dung chung (prefs, log, duong dan asset)
+// CallBubble Glass 1.2.0 — khai bao dung chung (prefs, log, duong dan asset)
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
@@ -7,6 +7,14 @@ NS_ASSUME_NONNULL_BEGIN
 // ===== Prefs (domain com.anhdang.callbubbleglass) =====
 extern NSString *const CBGPrefsDomain;
 extern NSString *const CBGPrefsChangedNotification; // Darwin notification
+extern NSString *const CBGProbeNotification;        // Darwin notification: SpringBoard -> agent trong app chat (kich hoat do)
+extern NSString *const CBGCallNotification;         // Darwin notification: SpringBoard -> agent Zalo (thuc thi lenh goi thang)
+
+// File trao doi SpringBoard <-> agent trong app (thu muc Documents dung chung, ghi nguyen tu):
+// - state: agent cong bo nguoi dang chat {app, userId, name, isGroup, ts}
+// - call: SpringBoard ra lenh goi {userId, video, nonce, ts}
+NSString *CBGStateFilePath(void);
+NSString *CBGCallFilePath(void);
 
 extern NSString *const CBGKeyEnabled;        // BOOL, mac dinh YES
 extern NSString *const CBGKeyTransparency;   // NSNumber 0..100, mac dinh 70

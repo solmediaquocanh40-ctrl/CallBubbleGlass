@@ -1,4 +1,4 @@
-// CallBubble Glass 1.0.2 — view bong bong.
+// CallBubble Glass 1.2.0 — view bong bong.
 // Nguyen tac: chi dung asset PNG lam tam kinh + 1 lop blur runtime duy nhat (khong long blur),
 // noi dung la phan tu rieng neo bang frame tinh lai trong layoutSubviews (khong khoa khung luc khoi tao).
 #import "CBGViews.h"
@@ -585,8 +585,8 @@ static UIImage *CBGGrayscale(UIImage *img) {
         _displayLabel.minimumScaleFactor = 0.5;
         [self addSubview:_displayLabel];
         _digitBtns = [NSMutableArray array];
-        NSArray *keys = @[@"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"9", @"*", @"0", @"#"];
-        NSArray *subs = @[@"", @"ABC", @"DEF", @"GHI", @"JKL", @"MNO", @"PQRS", @"TUV", @"WXYZ", @"", @"", @""];
+        NSArray<NSString *> *keys = @[@"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"9", @"*", @"0", @"#"];
+        NSArray<NSString *> *subs = @[@"", @"ABC", @"DEF", @"GHI", @"JKL", @"MNO", @"PQRS", @"TUV", @"WXYZ", @"", @"", @""];
         for (NSUInteger i = 0; i < keys.count; i++) {
             NSString *cap = subs[i].length ? [NSString stringWithFormat:@"%@\n%@", keys[i], subs[i]] : keys[i];
             CBGDiscButton *b = [[CBGDiscButton alloc] initWithDiscSize:72 glyph:@"" caption:nil];
@@ -1064,8 +1064,8 @@ static UIImage *CBGGrayscale(UIImage *img) {
         [_contactsBtn addTarget:self action:@selector(onContacts) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_contactsBtn];
         _digitBtns = [NSMutableArray array];
-        NSArray *keys = @[@"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"9", @"*", @"0", @"#"];
-        NSArray *subs = @[@"", @"ABC", @"DEF", @"GHI", @"JKL", @"MNO", @"PQRS", @"TUV", @"WXYZ", @"", @"", @""];
+        NSArray<NSString *> *keys = @[@"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"9", @"*", @"0", @"#"];
+        NSArray<NSString *> *subs = @[@"", @"ABC", @"DEF", @"GHI", @"JKL", @"MNO", @"PQRS", @"TUV", @"WXYZ", @"", @"", @""];
         for (NSUInteger i = 0; i < keys.count; i++) {
             CBGDiscButton *b = [[CBGDiscButton alloc] initWithDiscSize:72 glyph:@"" caption:nil];
             b.glyphView.hidden = YES;
@@ -1133,4 +1133,110 @@ static UIImage *CBGGrayscale(UIImage *img) {
 - (void)onVideo { [self.delegate bubbleDialVideoCall]; }
 - (void)onClose { [self.delegate bubbleDialClose]; }
 - (void)onContacts { [self.delegate bubbleDialContacts]; }
+@end
+
+// ===== Panel "Goi qua <app>" 342x520 (hien khi cham nut khoi dong luc dang o trong app chat) =====
+@interface CBGAppCallView ()
+@property (nonatomic, strong) UIButton *closeBtn;
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UILabel *noteLabel;
+@property (nonatomic, strong) UIButton *row0Btn;
+@property (nonatomic, strong) UIButton *row1Btn;
+@property (nonatomic, strong) UIButton *row2Btn;
+@property (nonatomic, strong) UIButton *row3Btn;
+@property (nonatomic, strong) UILabel *hintLabel;
+@property (nonatomic, copy) NSString *appName;
+@property (nonatomic, assign) BOOL partnerMode;
+@end
+
+@implementation CBGAppCallView
+- (UIButton *)makeRowWithGlyph:(NSString *)glyph title:(NSString *)title action:(SEL)action {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    [b setBackgroundImage:CBGAssetImage(@"pill_small_bg") forState:UIControlStateNormal];
+    [b setImage:CBGGlyph(glyph, 20, [UIColor whiteColor]) forState:UIControlStateNormal];
+    [b setTitle:[NSString stringWithFormat:@"  %@", title] forState:UIControlStateNormal];
+    [b setTitleColor:CBGTextPrimary() forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    b.titleLabel.adjustsFontSizeToFitWidth = YES;
+    b.titleLabel.minimumScaleFactor = 0.7;
+    [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:b];
+    return b;
+}
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        [self buildGlassWithPlate:@"glass_expanded_bg" cap:41 radius:40];
+        _closeBtn = [UIButton buttonWithType:UIButtonTypeCustom];
+        [_closeBtn setBackgroundImage:CBGAssetImage(@"btn_disc_normal") forState:UIControlStateNormal];
+        [_closeBtn setImage:CBGGlyph(@"chevron.down", 16, [UIColor whiteColor]) forState:UIControlStateNormal];
+        [_closeBtn addTarget:self action:@selector(onClose) forControlEvents:UIControlEventTouchUpInside];
+        [self addSubview:_closeBtn];
+        _titleLabel = CBGLabel(@"Gọi qua app", [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold], CBGTextPrimary(), NSTextAlignmentCenter);
+        [self addSubview:_titleLabel];
+        _noteLabel = CBGLabel(@"", [UIFont systemFontOfSize:13 weight:UIFontWeightRegular], CBGTextSecondary(), NSTextAlignmentCenter);
+        _noteLabel.numberOfLines = 2;
+        [self addSubview:_noteLabel];
+        _row0Btn = [self makeRowWithGlyph:@"phone.fill" title:@"Mở tab Cuộc gọi" action:@selector(onRow0)];
+        _row1Btn = [self makeRowWithGlyph:@"message.fill" title:@"Mở danh sách chat" action:@selector(onRow1)];
+        _row2Btn = [self makeRowWithGlyph:@"phone.arrow.up.right.fill" title:@"Quay số điện thoại (SIM)" action:@selector(onRow2)];
+        _row3Btn = [self makeRowWithGlyph:@"phone.arrow.up.right.fill" title:@"Quay số điện thoại (SIM)" action:@selector(onRow3)];
+        _row3Btn.hidden = YES;
+        _hintLabel = CBGLabel(@"Ở màn hình chính hoặc app khác, nút khởi động mở thẳng bàn phím quay số SIM.", [UIFont systemFontOfSize:12 weight:UIFontWeightRegular], CBGTextSecondary(), NSTextAlignmentCenter);
+        _hintLabel.numberOfLines = 2;
+        [self addSubview:_hintLabel];
+    }
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.bounds.size.width;
+    self.closeBtn.frame = CGRectMake(14, 14, 40, 40);
+    self.titleLabel.frame = CGRectMake(24, 58, w - 48, 26);
+    self.noteLabel.frame = CGRectMake(30, 90, w - 60, 36);
+    if (self.partnerMode) {
+        self.row0Btn.frame = CGRectMake(18, 148, w - 36, 60);
+        self.row1Btn.frame = CGRectMake(18, 222, w - 36, 60);
+        self.row2Btn.frame = CGRectMake(18, 296, w - 36, 60);
+        self.row3Btn.frame = CGRectMake(18, 370, w - 36, 60);
+    } else {
+        self.row0Btn.frame = CGRectMake(18, 160, w - 36, 64);
+        self.row1Btn.frame = CGRectMake(18, 238, w - 36, 64);
+        self.row2Btn.frame = CGRectMake(18, 316, w - 36, 64);
+    }
+    self.hintLabel.frame = CGRectMake(30, 452, w - 60, 32);
+}
+- (void)configureWithAppName:(NSString *)name primaryTitle:(NSString *)primaryTitle {
+    [self configureWithAppName:name primaryTitle:primaryTitle partnerName:nil];
+}
+- (void)configureWithAppName:(NSString *)name primaryTitle:(NSString *)primaryTitle partnerName:(NSString *)partnerName {
+    self.appName = name;
+    self.partnerMode = (partnerName.length > 0);
+    self.titleLabel.text = [NSString stringWithFormat:@"Gọi qua %@", name];
+    if (self.partnerMode) {
+        self.noteLabel.text = [NSString stringWithFormat:@"Đang chat với %@ trong %@ — bấm là gọi thẳng qua %@.", partnerName, name, name];
+        [self.row0Btn setImage:CBGGlyph(@"phone.fill", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
+        [self.row0Btn setTitle:[NSString stringWithFormat:@"  Gọi thoại cho %@", partnerName] forState:UIControlStateNormal];
+        [self.row1Btn setImage:CBGGlyph(@"video.fill", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
+        [self.row1Btn setTitle:[NSString stringWithFormat:@"  Gọi video cho %@", partnerName] forState:UIControlStateNormal];
+        [self.row2Btn setImage:CBGGlyph(@"message.fill", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
+        [self.row2Btn setTitle:[NSString stringWithFormat:@"  %@", primaryTitle] forState:UIControlStateNormal];
+        self.row3Btn.hidden = NO;
+    } else {
+        self.noteLabel.text = [NSString stringWithFormat:@"Cuộc gọi chạy trong %@ — chọn 1 dòng, bong bóng tiếp quản khi cuộc gọi bắt đầu.", name];
+        [self.row0Btn setImage:CBGGlyph(@"phone.fill", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
+        [self.row0Btn setTitle:[NSString stringWithFormat:@"  %@", primaryTitle] forState:UIControlStateNormal];
+        [self.row1Btn setImage:CBGGlyph(@"message.fill", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
+        [self.row1Btn setTitle:@"  Mở danh sách chat" forState:UIControlStateNormal];
+        [self.row2Btn setImage:CBGGlyph(@"phone.arrow.up.right.fill", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
+        [self.row2Btn setTitle:@"  Quay số điện thoại (SIM)" forState:UIControlStateNormal];
+        self.row3Btn.hidden = YES;
+    }
+    [self setNeedsLayout];
+}
+- (void)onRow0 { [self.delegate bubbleAppCallRow:0]; }
+- (void)onRow1 { [self.delegate bubbleAppCallRow:1]; }
+- (void)onRow2 { [self.delegate bubbleAppCallRow:2]; }
+- (void)onRow3 { [self.delegate bubbleAppCallRow:3]; }
+- (void)onClose { [self.delegate bubbleAppCallClose]; }
 @end

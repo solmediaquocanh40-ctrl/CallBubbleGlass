@@ -1,4 +1,4 @@
-// CallBubble Glass 1.0.2 — cac view bong bong (dung asset PNG + 1 lop blur runtime)
+// CallBubble Glass 1.2.0 — cac view bong bong (dung asset PNG + 1 lop blur runtime)
 #import <UIKit/UIKit.h>
 
 NS_ASSUME_NONNULL_BEGIN
@@ -48,6 +48,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)bubbleDialVideoCall;               // goi video (FaceTime)
 - (void)bubbleDialClose;                   // dong ban phim quay so, ve nut khoi dong
 - (void)bubbleDialContacts;                // mo app Dien thoai (Danh ba / Gan day)
+// Panel "Goi qua <app>" khi dang o trong app chat (Messenger/Zalo/WhatsApp/Telegram)
+- (void)bubbleAppCallRow:(NSInteger)row;   // 0 = tab Cuoc goi / mo app, 1 = danh sach chat, 2 = quay so SIM
+- (void)bubbleAppCallClose;
 @end
 
 // Cua so noi: cham ngoai bong bong thi xuyen qua xuong duoi
@@ -101,6 +104,12 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface CBGDialerView : CBGStateView     // 342x612 — ban phim QUAY SO de chu dong goi
 - (void)updateNumber:(NSString *)number;
+@end
+
+@interface CBGAppCallView : CBGStateView    // 342x520 — panel "Goi qua <app>" khi dang o trong app chat
+- (void)configureWithAppName:(NSString *)name primaryTitle:(NSString *)primaryTitle;
+// partnerName != nil -> che do goi thang (4 dong: goi thoai/video cho nguoi dang chat, mo app, quay so SIM)
+- (void)configureWithAppName:(NSString *)name primaryTitle:(NSString *)primaryTitle partnerName:(nullable NSString *)partnerName;
 @end
 
 @interface CBGFanView : UIView              // quat 3 nut quanh dau tron khi an giu

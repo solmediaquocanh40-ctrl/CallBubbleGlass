@@ -5,7 +5,7 @@ INSTALL_TARGET_PROCESSES = SpringBoard
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = CallBubbleGlass
-CallBubbleGlass_FILES = Tweak.x src/CBGLog.m src/CBGManager.m src/CBGViews.m
+CallBubbleGlass_FILES = Tweak.x src/CBGLog.m src/CBGManager.m src/CBGViews.m src/CBGInApp.m
 CallBubbleGlass_FRAMEWORKS = UIKit CallKit Contacts UserNotifications CoreImage
 CallBubbleGlass_CFLAGS = -fobjc-arc
 
