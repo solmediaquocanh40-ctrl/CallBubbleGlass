@@ -1,0 +1,60 @@
+name: Build CallBubble Glass
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  rootful:
+    runs-on: macos-latest
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cai ldid (de ky tweak)
+        run: brew install ldid
+      - name: Clone Theos (goc)
+        run: git clone --recursive https://github.com/theos/theos.git "$THEOS"
+      - name: Build rootful (mac dinh, khong truyen scheme)
+        run: make package FINALPACKAGE=1
+      - name: Upload .deb rootful
+        uses: actions/upload-artifact@v4
+        with:
+          name: CallBubbleGlass-rootful
+          path: packages/*.deb
+
+  rootless:
+    runs-on: macos-latest
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cai ldid (de ky tweak)
+        run: brew install ldid
+      - name: Clone Theos (goc)
+        run: git clone --recursive https://github.com/theos/theos.git "$THEOS"
+      - name: Build rootless
+        run: make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+      - name: Upload .deb rootless
+        uses: actions/upload-artifact@v4
+        with:
+          name: CallBubbleGlass-rootless
+          path: packages/*.deb
+
+  roothide:
+    runs-on: macos-latest
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cai ldid (de ky tweak)
+        run: brew install ldid
+      - name: Clone Theos (fork roothide — ban goc khong co scheme roothide)
+        run: git clone --recursive https://github.com/roothide/theos.git "$THEOS"
+      - name: Build roothide
+        run: make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide
+      - name: Upload .deb roothide
+        uses: actions/upload-artifact@v4
+        with:
+          name: CallBubbleGlass-roothide
+          path: packages/*.deb
