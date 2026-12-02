@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.1 — CBGManager.
+// CallBubble Glass 1.3.3 — CBGManager.
 // Co che: CXCallObserver (CallKit) nghe moi cuoc goi; nguon + kha nang doc bang cach do
 // TUCall o runtime (co du phong + ghi log day du) vi CallKit cong khai khong cho 2 thong tin nay.
 #import "CBGManager.h"
@@ -690,6 +690,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
     if (animated) {
         // Crossfade 2 chieu: nac cu mo dan + thu nhe trong luc nac moi no ra — chuyen dong lien mach,
         // khong con canh cat dut (nac cu bien mat tuc thi) nhu cac ban truoc
+        [target playMorphBlurWithDuration:0.30]; // blur "chay" cung luc phong/thu (1.3.3)
         target.transform = CGAffineTransformMakeScale(0.94, 0.94);
         target.alpha = 0.0;
         [UIView animateWithDuration:0.30 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
@@ -1351,6 +1352,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
     [self.hostVC.view bringSubviewToFront:self.panelView];
     self.panelView.transform = CGAffineTransformMakeScale(0.92, 0.92);
     self.panelView.alpha = 0.6;
+    [self.panelView playMorphBlurWithDuration:0.38];
     [UIView animateWithDuration:0.38 delay:0 usingSpringWithDamping:0.82 initialSpringVelocity:0
                         options:UIViewAnimationOptionCurveEaseOut
                      animations:^{ self.panelView.transform = CGAffineTransformIdentity; self.panelView.alpha = 1.0; } completion:nil];
@@ -1461,6 +1463,7 @@ static NSString *CBGFrontmostBundleID(void) {
     [self.hostVC.view bringSubviewToFront:self.appCallView];
     self.appCallView.transform = CGAffineTransformMakeScale(0.92, 0.92);
     self.appCallView.alpha = 0.6;
+    [self.appCallView playMorphBlurWithDuration:0.38];
     [UIView animateWithDuration:0.38 delay:0 usingSpringWithDamping:0.82 initialSpringVelocity:0
                         options:UIViewAnimationOptionCurveEaseOut
                      animations:^{ self.appCallView.transform = CGAffineTransformIdentity; self.appCallView.alpha = 1.0; } completion:nil];
