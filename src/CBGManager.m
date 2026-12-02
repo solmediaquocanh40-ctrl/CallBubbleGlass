@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.1 — CBGManager.
+// CallBubble Glass 1.2.2 — CBGManager.
 // Co che: CXCallObserver (CallKit) nghe moi cuoc goi; nguon + kha nang doc bang cach do
 // TUCall o runtime (co du phong + ghi log day du) vi CallKit cong khai khong cho 2 thong tin nay.
 #import "CBGManager.h"
@@ -102,12 +102,29 @@ typedef NS_ENUM(NSInteger, CBGLvl) {
 
     UIScreen *screen = [UIScreen mainScreen];
     self.window = [[CBGWindow alloc] initWithFrame:screen.bounds];
-    self.window.windowLevel = 1200; // tren app + tren man hinh goi goc, duoi canh bao he thong
+    // iOS 16 SpringBoard chay theo scene: cua so khong gan scene co the khong duoc ket xuat
+    // (ban 1.2.2: log bao da hien nhung man hinh khong thay gi). Gan scene dang active.
+    UIWindowScene *activeScene = nil;
+    for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
+        if (![s isKindOfClass:[UIWindowScene class]]) continue;
+        if (s.activationState == UISceneActivationStateForegroundActive) { activeScene = (UIWindowScene *)s; break; }
+        if (!activeScene) activeScene = (UIWindowScene *)s;
+    }
+    if (activeScene) self.window.windowScene = activeScene;
+    self.window.windowLevel = 5000; // tren app + tren man hinh goi goc (1.2.2 de 1200 — nghi bi nam duoi be mat he thong)
     self.window.backgroundColor = [UIColor clearColor];
     self.hostVC = [[UIViewController alloc] init];
     self.hostVC.view.backgroundColor = [UIColor clearColor];
     self.window.rootViewController = self.hostVC;
     self.window.hidden = NO;
+    CBGLog(@"Cua so noi: frame=%@, scene=%@, level=%.0f", NSStringFromCGRect(self.window.frame),
+           activeScene ? NSStringFromClass([activeScene class]) : @"(KHONG TIM THAY — cua so co the khong ket xuat)",
+           (double)self.window.windowLevel);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        CBGLog(@"Kiem tra cua so sau 1.5s: hidden=%@, host bounds=%@, nut khoi dong frame=%@",
+               self.window.hidden ? @"CO" : @"KHONG", NSStringFromCGRect(self.hostVC.view.bounds),
+               NSStringFromCGRect(self.launcherView.frame));
+    });
 
     [self buildViews];
     self.pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(onPan:)];
@@ -466,8 +483,11 @@ static id CBGSafeKVC(id obj, NSString *key) {
 - (void)onProximity:(NSNotification *)note {
     BOOL near = [UIDevice currentDevice].proximityState;
     self.proximityHidden = near;
-    self.window.hidden = near;
-    CBGLogD(@"Tiem can: %@ -> %@ bong bong", near ? @"AP TAI" : @"XA TAI", near ? @"AN" : @"HIEN");
+    // Chi an cua so khi DANG co cuoc goi (ap tai luc nghe) — ngoai cuoc goi thi giu cua so,
+    // tranh 1 su kien tiem can bat ky lam nut khoi dong bien mat khoi moi app
+    BOOL hide = near && self.mode != CBGModeNone;
+    self.window.hidden = hide;
+    CBGLogD(@"Tiem can: %@ -> %@ bong bong", near ? @"AP TAI" : @"XA TAI", hide ? @"AN" : @"HIEN");
 }
 
 #pragma mark - Hien / an cac muc
@@ -925,6 +945,10 @@ static id CBGSafeKVC(id obj, NSString *key) {
         return;
     }
     if (self.launcherView.hidden) {
+        if (self.window.hidden && !(self.proximityHidden && self.mode != CBGModeNone)) {
+            self.window.hidden = NO;
+            CBGLog(@"Cua so noi dang bi an — tu mo lai khi hien nut khoi dong");
+        }
         self.launcherView.hidden = NO;
         CGRect b = self.hostVC.view.bounds;
         double fx, fy;
@@ -936,7 +960,9 @@ static id CBGSafeKVC(id obj, NSString *key) {
         [self clampViewToSafeArea:self.launcherView];
         [self attachPanTo:self.launcherView];
         [self.hostVC.view bringSubviewToFront:self.launcherView];
-        CBGLogD(@"Nut khoi dong: hien (cham de quay so, keo de doi cho)");
+        CBGLogD(@"Nut khoi dong: hien (cham de quay so, keo de doi cho) — frame=%@, cua so hidden=%@, host bounds=%@",
+                NSStringFromCGRect(self.launcherView.frame), self.window.hidden ? @"CO" : @"KHONG",
+                NSStringFromCGRect(self.hostVC.view.bounds));
     }
 }
 

@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.1 — bo nao: nghe CallKit, do nguon/kha nang cuoc goi, dieu khien bong bong
+// CallBubble Glass 1.2.2 — bo nao: nghe CallKit, do nguon/kha nang cuoc goi, dieu khien bong bong
 #import <Foundation/Foundation.h>
 
 NS_ASSUME_NONNULL_BEGIN
