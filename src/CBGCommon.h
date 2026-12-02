@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.0 — khai bao dung chung (prefs, log, duong dan asset)
+// CallBubble Glass 1.2.1 — khai bao dung chung (prefs, log, duong dan asset)
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 

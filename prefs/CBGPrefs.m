@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.0 — CBGPrefsController + trang xem nhat ky
+// CallBubble Glass 1.2.1 — CBGPrefsController + trang xem nhat ky
 #import "CBGPrefs.h"
 
 static NSString *const kCBGDomain = @"com.anhdang.callbubbleglass";
@@ -41,7 +41,12 @@ static NSString *const kCBGLogPath = @"/var/mobile/Documents/CallBubbleGlass.log
 
 // O so hien gia tri thanh keo (PSSliderCell mac dinh khong hien so — bai hoc ChargeGuard)
 - (void)refreshTransparencyValue {
-    PSSpecifier *spec = [self specifierWithID:@"transparencyValue"];
+    // Header PSListController cua SDK Theos khong khai bao specifierWithID: -> tim bang cach duyet specifiers
+    PSSpecifier *spec = nil;
+    for (PSSpecifier *s in self.specifiers) {
+        if ([[s identifier] isEqualToString:@"transparencyValue"] ||
+            [[s propertyForKey:@"id"] isEqualToString:@"transparencyValue"]) { spec = s; break; }
+    }
     if (!spec) return;
     CFPreferencesAppSynchronize((__bridge CFStringRef)kCBGDomain);
     id v = CFBridgingRelease(CFPreferencesCopyAppValue(CFSTR("transparency"), (__bridge CFStringRef)kCBGDomain));

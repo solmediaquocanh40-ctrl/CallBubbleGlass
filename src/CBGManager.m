@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.0 — CBGManager.
+// CallBubble Glass 1.2.1 — CBGManager.
 // Co che: CXCallObserver (CallKit) nghe moi cuoc goi; nguon + kha nang doc bang cach do
 // TUCall o runtime (co du phong + ghi log day du) vi CallKit cong khai khong cho 2 thong tin nay.
 #import "CBGManager.h"

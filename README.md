@@ -1,5 +1,6 @@
-# CallBubble Glass 1.2.0 — source tweak
+# CallBubble Glass 1.2.1 — source tweak
 
+1.2.1: sửa lỗi build prefs của 1.2.0 — `specifierWithID:` không có trong header PSListController của SDK Theos; ô hiện giá trị thanh kéo giờ duyệt `self.specifiers` khớp identifier. Phần tweak chính của 1.2.0 đã biên dịch + link + ký sạch cả arm64 lẫn arm64e (kèm CBGInApp.m mới).
 1.2.0 (v2 HOÀN CHỈNH cho Zalo — thay thế 1.1.0, khỏi cần build 1.1.0): agent trong Zalo theo dõi màn hình chat (BaseChatTVC + công thức trích mã đoạn chat đã chứng minh qua ZUS) và công bố người đang chat qua file trạng thái; panel mở trong lúc đang chat 1-1 ở Zalo hiện 4 dòng: "Gọi thoại cho <tên>", "Gọi video cho <tên>", "Mở Zalo để gọi", "Quay số điện thoại (SIM)". Bấm gọi → SpringBoard ghi file lệnh + bắn Darwin notification → agent kiểm lệnh (tươi ≤30s, nonce chưa dùng, id khớp người đang chat, không phải nhóm) rồi gọi qua IMP mới nhất của cửa ZLCallManager trên instance bắt được từ lần gọi thật (cổng xác nhận của ZUS vẫn chạy nếu đang bật). Chat nhóm → panel về dạng đường tắt như cũ. Messenger: agent vẫn dò/dump (chưa có bằng chứng cửa gọi Messenger trong bất kỳ log nào của anh — không móc mò).
 1.1.0 (v2 bước 1 — nền + dò trong app): dylib nạp thêm vào Messenger + Zalo; agent trong app CHỈ QUAN SÁT + DÒ (dump class/method ứng viên của gọi, dò VC đang mở, móc QUAN SÁT cửa gọi Zalo có kiểm chữ ký + gọi hàm gốc nguyên vẹn — popup xác nhận gọi của ZUS không bị ảnh hưởng). Nút gọi thẳng trong app làm ở bước 2 theo bằng chứng log bản này trả về.
 1.0.4: sửa lỗi build của 1.0.3 — 2 mảng chuỗi trong CBGViews.m (bàn phím DTMF + quay số) khai thiếu generics, subscript trả `id` nên chấm `.length` bị lỗi; đã khai `NSArray<NSString *> *`.
@@ -12,7 +13,7 @@ Package: `com.anhdang.callbubbleglass` · Thiết kế gốc: `../README-THIET-K
 ## Cách build (GitHub Actions)
 
 1. Đẩy trọn cây này lên repo (đừng thiếu thư mục nào — đặc biệt `layout/`, `prefs/`, `src/`).
-2. File workflow đã có sẵn trong cây ở `.github/workflows/build.yml` (bản rời kèm theo: `build-1.2.0.yml` — nếu repo chưa có thì chép vào đúng đường đó).
+2. File workflow đã có sẵn trong cây ở `.github/workflows/build.yml` (bản rời kèm theo: `build-1.2.1.yml` — nếu repo chưa có thì chép vào đúng đường đó).
 3. Mỗi lần sửa code phải **commit mới** rồi mới chạy build — nút Re-run chỉ chạy lại workflow của commit cũ.
 4. Workflow có 3 job: **rootful** (make trần, không scheme), **rootless** (Theos gốc + scheme rootless), **roothide** (fork roothide/theos + scheme roothide). Cả 3 đều cài `ldid` trước khi build, chạy trên `macos-latest`.
 
@@ -42,5 +43,5 @@ Package: `com.anhdang.callbubbleglass` · Thiết kế gốc: `../README-THIET-K
 5. Gọi Messenger/Zalo: chip đúng app không? (log dòng "Cuoc goi moi: nguon=...") — lưới còn 5 nút, không Bàn phím?
 6. Áp tai: bong bóng ẩn không?
 7. **Dò trong app (v2):** (a) Mở Zalo → vào 1 cuộc chat → gọi thoại cho người đó NHƯ BÌNH THƯỜNG (popup xác nhận của ZUS vẫn phải hiện như cũ — nếu mất popup thì báo ngay). Log phải có dòng "[InApp-Zalo] CUA GOI CHAY (chi quan sat...)" kèm userId đã che + callType, và dòng "[InApp-Zalo] dang chat voi: ...". (b) Mở Messenger → vào 1 cuộc chat → chạm nút khởi động của bong bóng (agent tự dò: log có khối "[InApp] === DO/QUET" + "VC dang mo: ..."). (c) Mở Zalo 1 lần và để yên ~10 giây (agent tự dò 1 lần lúc mở app). Xong gửi log về.
-8. **Gọi thẳng Zalo (mới ở 1.2.0):** đang chat 1-1 trong Zalo → chạm nút khởi động → panel có hiện 2 dòng "Gọi thoại cho <tên>" / "Gọi video cho <tên>" không? Bấm "Gọi thoại" → cuộc gọi Zalo có bắt đầu đúng người đó không? (log: "LENH GOI TU PANEL" rồi "CUA GOI CHAY"; nếu cổng ZUS đang bật, popup xác nhận hiện trước — bấm Gọi ở popup là đúng thiết kế). Thử cả "Gọi video": nếu video mà thành thoại (hoặc ngược lại) thì báo em — số callType trong log các cuộc gọi thật sẽ chỉ đúng quy ước. Vào chat NHÓM → panel phải KHÔNG có 2 dòng gọi thẳng.
+8. **Gọi thẳng Zalo (mới ở 1.2.1):** đang chat 1-1 trong Zalo → chạm nút khởi động → panel có hiện 2 dòng "Gọi thoại cho <tên>" / "Gọi video cho <tên>" không? Bấm "Gọi thoại" → cuộc gọi Zalo có bắt đầu đúng người đó không? (log: "LENH GOI TU PANEL" rồi "CUA GOI CHAY"; nếu cổng ZUS đang bật, popup xác nhận hiện trước — bấm Gọi ở popup là đúng thiết kế). Thử cả "Gọi video": nếu video mà thành thoại (hoặc ngược lại) thì báo em — số callType trong log các cuộc gọi thật sẽ chỉ đúng quy ước. Vào chat NHÓM → panel phải KHÔNG có 2 dòng gọi thẳng.
 9. Gửi lại file `CallBubbleGlass.log` (Cài đặt → CallBubble Glass → Nhật ký → Chia sẻ) để đối chiếu.
