@@ -1,4 +1,4 @@
-// CallBubble Glass 1.0.1 — prefs + log + asset (CBGCommon)
+// CallBubble Glass 1.0.2 — prefs + log + asset (CBGCommon)
 #import "CBGCommon.h"
 #import <UIKit/UIKit.h>
 #include <fcntl.h>
@@ -113,7 +113,7 @@ void CBGLogD(NSString *format, ...) {
 
 void CBGLogSessionHeader(void) {
     UIDevice *d = [UIDevice currentDevice];
-    CBGLog(@"=== CallBubble Glass 1.0.1 | iOS %@ | %@ | bat log chi tiet: %@ ===",
+    CBGLog(@"=== CallBubble Glass 1.0.2 | iOS %@ | %@ | bat log chi tiet: %@ ===",
            d.systemVersion, d.model, CBGPrefDetailedLog() ? @"CO" : @"KHONG");
 }
 

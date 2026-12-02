@@ -1,4 +1,4 @@
-// CallBubble Glass 1.0.1 — view bong bong.
+// CallBubble Glass 1.0.2 — view bong bong.
 // Nguyen tac: chi dung asset PNG lam tam kinh + 1 lop blur runtime duy nhat (khong long blur),
 // noi dung la phan tu rieng neo bang frame tinh lai trong layoutSubviews (khong khoa khung luc khoi tao).
 #import "CBGViews.h"

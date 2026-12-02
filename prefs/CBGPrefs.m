@@ -1,4 +1,4 @@
-// CallBubble Glass 1.0.1 — CBGPrefsController + trang xem nhat ky
+// CallBubble Glass 1.0.2 — CBGPrefsController + trang xem nhat ky
 #import "CBGPrefs.h"
 
 static NSString *const kCBGDomain = @"com.anhdang.callbubbleglass";

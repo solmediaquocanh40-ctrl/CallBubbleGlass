@@ -1,4 +1,4 @@
-// CallBubble Glass 1.0.1 — CBGManager.
+// CallBubble Glass 1.0.2 — CBGManager.
 // Co che: CXCallObserver (CallKit) nghe moi cuoc goi; nguon + kha nang doc bang cach do
 // TUCall o runtime (co du phong + ghi log day du) vi CallKit cong khai khong cho 2 thong tin nay.
 #import "CBGManager.h"
@@ -43,6 +43,7 @@ typedef NS_ENUM(NSInteger, CBGLvl) {
 @property (nonatomic, copy) NSString *primaryUUID;
 @property (nonatomic, copy) NSString *secondUUID;
 @property (nonatomic, copy) NSString *sourceBundleID;
+@property (nonatomic, copy) NSString *currentHandle;
 @property (nonatomic, strong) NSDate *connectedDate;
 @property (nonatomic, assign) BOOL mutedLocal;
 @property (nonatomic, assign) BOOL speakerLocal;
@@ -208,7 +209,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
         if ([pidRaw isKindOfClass:[NSString class]]) out[@"providerID"] = pidRaw;
         id dnRaw = CBGSafeKVC(tuCall, @"displayName") ?: CBGSafeKVC(tuCall, @"callerNameFromNetwork");
         if ([dnRaw isKindOfClass:[NSString class]]) out[@"displayName"] = dnRaw;
-        for (NSString *k in @[@"supportsDTMF", @"supportsHolding", @"supportsGrouping"]) {
+        for (NSString *k in @[@"supportsDTMF", @"supportsHolding", @"supportsGrouping", @"isVideo"]) {
             id v = CBGSafeKVC(tuCall, k);
             if ([v isKindOfClass:[NSNumber class]]) out[k] = v;
         }
@@ -307,8 +308,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
         }
         if (ringing) {
             self.secondUUID = ringing.UUID.UUIDString;
-            NSString *nm = ringing.remoteHandle.value ?: @"Không tên";
-            [self.miniView updateSecondCallName:nm source:self.display.sourceName];
+            [self.miniView updateSecondCallName:[self quickNameForCall:ringing] source:self.display.sourceName];
             if (self.miniView.hidden) [self showMiniBar];
         } else {
             self.secondUUID = nil;
@@ -325,23 +325,49 @@ static id CBGSafeKVC(id obj, NSString *key) {
     }
 }
 
+// CXCall cua CXCallObserver KHONG co remoteHandle/isVideo trong header cong khai
+// (Apple chi cho ben nghe xem UUID + trang thai) — so/video phai do qua TUCall hoac KVC runtime.
+- (NSString *)quickNameForCall:(CXCall *)call {
+    NSDictionary *p = [self probeTUCallForUUID:call.UUID];
+    if ([p[@"displayName"] length]) return p[@"displayName"];
+    if ([p[@"destinationID"] length]) return p[@"destinationID"];
+    id rh = CBGSafeKVC(call, @"remoteHandle");
+    id v = CBGSafeKVC(rh, @"value");
+    if ([v isKindOfClass:[NSString class]] && [(NSString *)v length]) return v;
+    return @"Không tên";
+}
+
 - (void)configureDisplayForCall:(CXCall *)call isNew:(BOOL)isNew {
-    NSString *handle = call.remoteHandle.value ?: @"";
     NSDictionary *probe = [self probeTUCallForUUID:call.UUID];
+    // So nguoi goi: uu tien destinationID cua TUCall, du phong KVC remoteHandle tren CXCall (runtime co the co)
+    NSString *handle = probe[@"destinationID"] ?: @"";
+    if (!handle.length) {
+        id rh = CBGSafeKVC(call, @"remoteHandle");
+        id v = CBGSafeKVC(rh, @"value");
+        if ([v isKindOfClass:[NSString class]]) handle = v;
+    }
+    self.currentHandle = handle;
+    // Co video: do qua TUCall, du phong KVC isVideo/video tren CXCall
+    BOOL isVideo = NO;
+    if ([probe[@"isVideo"] isKindOfClass:[NSNumber class]]) isVideo = [probe[@"isVideo"] boolValue];
+    if (!isVideo) {
+        id kv = CBGSafeKVC(call, @"isVideo") ?: CBGSafeKVC(call, @"video");
+        if ([kv isKindOfClass:[NSNumber class]]) isVideo = [kv boolValue];
+    }
     BOOL isVoIP = NO;
     NSString *sourceName = [self displayNameForProviderID:probe[@"providerID"] isVoIP:&isVoIP];
     self.sourceBundleID = probe[@"providerID"];
     if (isNew && ![self.loggedProbeUUIDs containsObject:call.UUID.UUIDString]) {
         [self.loggedProbeUUIDs addObject:call.UUID.UUIDString];
         CBGLog(@"Cuoc goi moi: nguon='%@' (provider=%@), handle=%@, video=%@",
-               sourceName, probe[@"providerID"] ?: @"(khong do duoc)", CBGMaskedHandle(handle), call.isVideo ? @"CO" : @"KHONG");
+               sourceName, probe[@"providerID"] ?: @"(khong do duoc)", CBGMaskedHandle(handle), isVideo ? @"CO" : @"KHONG");
         CBGLog(@"Kha nang do duoc: DTMF=%@, GiuMay=%@, GopNhom=%@",
                probe[@"supportsDTMF"] ?: @"?", probe[@"supportsHolding"] ?: @"?", probe[@"supportsGrouping"] ?: @"?");
     }
     CBGDisplayState *d = self.display;
     d.sourceName = sourceName;
     d.hasSourceApp = isVoIP;
-    d.isVideoCall = call.isVideo;
+    d.isVideoCall = isVideo;
     // Kha nang: uu tien gia tri do duoc; khong co thi theo loai nguon
     d.canDTMF = probe[@"supportsDTMF"] ? [probe[@"supportsDTMF"] boolValue] : !isVoIP;
     d.canHold = probe[@"supportsHolding"] ? [probe[@"supportsHolding"] boolValue] : YES;
@@ -796,7 +822,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
 - (void)bubbleDigit:(NSString *)digit {
     NSUUID *u = [self primaryCallUUID];
     if (!u) return;
-    CXPlayDTMFCallAction *a = [[CXPlayDTMFCallAction alloc] initWithCallUUID:u digits:digit type:CXPlayDTMFCallActionTypeSoft];
+    CXPlayDTMFCallAction *a = [[CXPlayDTMFCallAction alloc] initWithCallUUID:u digits:digit type:CXPlayDTMFCallActionTypeSingleTone];
     [self sendAction:a label:[NSString stringWithFormat:@"DTMF %@", digit]];
     [self.keypadView appendDigitDisplay:digit];
     [self noteInteraction];
@@ -829,9 +855,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
 }
 - (void)bubbleMessage {
     // Tu choi kem tin nhan: cup may roi mo soan tin SMS toi so do (chi SIM)
-    NSString *handle = nil;
-    CXCall *c = [self primaryCallUUID] ? [self callWithUUID:[self primaryCallUUID]] : nil;
-    handle = c.remoteHandle.value;
+    NSString *handle = self.currentHandle;
     [self bubbleEnd];
     if (handle.length) {
         NSString *urlStr = [NSString stringWithFormat:@"sms:%@", handle];

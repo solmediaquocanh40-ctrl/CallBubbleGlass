@@ -1,13 +1,14 @@
-# CallBubble Glass 1.0.1 — source tweak
+# CallBubble Glass 1.0.2 — source tweak
 
-1.0.1 (so với 1.0.0 giao trước đó ít phút): thêm **nút khởi động + bàn phím quay số** để chủ động gọi — 1.0.0 chỉ hiện bong bóng khi đã có cuộc gọi, thiếu hẳn đường gọi đi từ bong bóng.
+1.0.2: sửa 6 lỗi build của 1.0.1 (CXCall phía nghe không có `remoteHandle`/`isVideo` trong header → số người gọi + cờ video chuyển sang dò TUCall/KVC; hằng DTMF đúng tên là `CXPlayDTMFCallActionTypeSingleTone`).
+1.0.1: thêm **nút khởi động + bàn phím quay số** để chủ động gọi — 1.0.0 chỉ hiện bong bóng khi đã có cuộc gọi, thiếu hẳn đường gọi đi từ bong bóng.
 
 Package: `com.anhdang.callbubbleglass` · Thiết kế gốc: `../README-THIET-KE.md` · Asset: `layout/Library/CallBubbleGlass.bundle/` (18 asset × @2x/@3x, lấy từ bộ thiết kế v1.3)
 
 ## Cách build (GitHub Actions)
 
 1. Đẩy trọn cây này lên repo (đừng thiếu thư mục nào — đặc biệt `layout/`, `prefs/`, `src/`).
-2. File workflow đã có sẵn trong cây ở `.github/workflows/build.yml` (bản rời kèm theo: `build-1.0.1.yml` — nếu repo chưa có thì chép vào đúng đường đó).
+2. File workflow đã có sẵn trong cây ở `.github/workflows/build.yml` (bản rời kèm theo: `build-1.0.2.yml` — nếu repo chưa có thì chép vào đúng đường đó).
 3. Mỗi lần sửa code phải **commit mới** rồi mới chạy build — nút Re-run chỉ chạy lại workflow của commit cũ.
 4. Workflow có 3 job: **rootful** (make trần, không scheme), **rootless** (Theos gốc + scheme rootless), **roothide** (fork roothide/theos + scheme roothide). Cả 3 đều cài `ldid` trước khi build, chạy trên `macos-latest`.
 
