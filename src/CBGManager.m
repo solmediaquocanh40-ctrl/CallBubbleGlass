@@ -1,9 +1,10 @@
-// CallBubble Glass 1.2.6 — CBGManager.
+// CallBubble Glass 1.3.1 — CBGManager.
 // Co che: CXCallObserver (CallKit) nghe moi cuoc goi; nguon + kha nang doc bang cach do
 // TUCall o runtime (co du phong + ghi log day du) vi CallKit cong khai khong cho 2 thong tin nay.
 #import "CBGManager.h"
 #import "CBGCommon.h"
 #import "CBGViews.h"
+#import "CBGData.h"
 #import <CallKit/CallKit.h>
 #import <Contacts/Contacts.h>
 #import <UserNotifications/UserNotifications.h>
@@ -34,7 +35,7 @@ typedef NS_ENUM(NSInteger, CBGLvl) {
 @property (nonatomic, strong) CBGEdgeTabView *edgeTabView;
 @property (nonatomic, strong) CBGFanView *fanView;
 @property (nonatomic, strong) CBGLauncherView *launcherView;
-@property (nonatomic, strong) CBGDialerView *dialerView;
+@property (nonatomic, strong) CBGPanelView *panelView;
 @property (nonatomic, strong) CBGAppCallView *appCallView;
 @property (nonatomic, strong) UIView *statusZoneView;
 @property (nonatomic, strong) UIView *dismissZoneView;
@@ -42,6 +43,8 @@ typedef NS_ENUM(NSInteger, CBGLvl) {
 @property (nonatomic, assign) BOOL dismissHot;
 @property (nonatomic, strong) NSMutableString *dialNumber;
 @property (nonatomic, assign) BOOL dialerOpen;
+@property (nonatomic, strong) NSDate *panelDataStamp;
+@property (nonatomic, strong) NSMutableDictionary<NSNumber *, NSNumber *> *panelLoadedTabs;
 @property (nonatomic, assign) BOOL appPanelOpen;
 @property (nonatomic, copy) NSString *chatBundleID;
 @property (nonatomic, strong) NSDictionary *chatInfo;
@@ -133,7 +136,7 @@ static BOOL gCBGWedgeReported = NO;
     UIScreen *screen = [UIScreen mainScreen];
     self.window = [[CBGWindow alloc] initWithFrame:screen.bounds];
     // iOS 16 SpringBoard chay theo scene: cua so khong gan scene co the khong duoc ket xuat
-    // (ban 1.2.6: log bao da hien nhung man hinh khong thay gi). Gan scene dang active.
+    // (ban 1.3.0: log bao da hien nhung man hinh khong thay gi). Gan scene dang active.
     UIWindowScene *activeScene = nil;
     for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
         if (![s isKindOfClass:[UIWindowScene class]]) continue;
@@ -141,7 +144,7 @@ static BOOL gCBGWedgeReported = NO;
         if (!activeScene) activeScene = (UIWindowScene *)s;
     }
     if (activeScene) self.window.windowScene = activeScene;
-    self.window.windowLevel = 5000; // tren app + tren man hinh goi goc (1.2.6 de 1200 — nghi bi nam duoi be mat he thong)
+    self.window.windowLevel = 5000; // tren app + tren man hinh goi goc (1.3.0 de 1200 — nghi bi nam duoi be mat he thong)
     self.window.backgroundColor = [UIColor clearColor];
     self.hostVC = [[UIViewController alloc] init];
     self.hostVC.view.backgroundColor = [UIColor clearColor];
@@ -170,6 +173,39 @@ static BOOL gCBGWedgeReported = NO;
     self.uiTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 target:self selector:@selector(onTick) userInfo:nil repeats:YES];
     [self refreshCalls];
     CBGLog(@"Da san sang (CXCallObserver dang nghe)");
+    [self writeUIState];
+    // Nhịp ghi lai trang thai UI moi 2s (agent InCallService chi an man hinh mac dinh khi co nay con tuoi)
+    [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer *t) { [self writeUIState]; }];
+    [self dumpUSSDClassesOnce];
+}
+
+// Trang thai UI cho agent InCallService doc: dang co cuoc goi hay khong + moc thoi gian
+- (void)writeUIState {
+    NSDictionary *d = @{@"callActive": @(self.mode != CBGModeNone),
+                        @"ts": @([[NSDate date] timeIntervalSince1970])};
+    [d writeToFile:CBGUIStateFilePath() atomically:YES];
+}
+
+// Do tim class USSD trong SpringBoard 1 lan/phien (vong do cho tinh nang tat bang den USSD —
+// ten class phai lay tu ban iOS that cua may, khong doan)
+- (void)dumpUSSDClassesOnce {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        unsigned int count = 0;
+        Class *classes = objc_copyClassList(&count);
+        NSMutableArray<NSString *> *hits = [NSMutableArray array];
+        for (unsigned int i = 0; i < count; i++) {
+            NSString *n = NSStringFromClass(classes[i]);
+            NSString *low = n.lowercaseString;
+            if ([low containsString:@"ussd"] || ([low containsString:@"telephony"] && [low containsString:@"alert"])) {
+                [hits addObject:n];
+            }
+        }
+        if (classes) free(classes);
+        [hits sortUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+        CBGLog(@"[USSD-DUMP] tim thay %lu class lien quan USSD/alert dien thoai trong SpringBoard:", (unsigned long)hits.count);
+        for (NSString *n in hits) CBGLog(@"[USSD-DUMP] class: %@", n);
+        if (!hits.count) CBGLog(@"[USSD-DUMP] khong co class nao chua 'ussd' — bang den USSD co the nam o tien trinh khac (se do tiep o vong sau)");
+    });
 }
 
 static void CBGPrefsChangedCallback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
@@ -190,11 +226,11 @@ static void CBGPrefsChangedCallback(CFNotificationCenterRef center, void *observ
     self.edgeTabView = [[CBGEdgeTabView alloc] initWithFrame:CGRectMake(0, 0, 24, 72)];
     self.fanView = [[CBGFanView alloc] initWithFrame:CGRectZero];
     self.launcherView = [[CBGLauncherView alloc] initWithFrame:CGRectMake(0, 0, 32, 32)];
-    self.dialerView = [[CBGDialerView alloc] initWithFrame:CGRectMake(0, 0, 342, 612)];
+    self.panelView = [[CBGPanelView alloc] initWithFrame:CGRectMake(0, 0, 342, 664)];
     self.appCallView = [[CBGAppCallView alloc] initWithFrame:CGRectMake(0, 0, 342, 520)];
     NSArray *views = @[self.incomingView, self.miniView, self.expandedView, self.keypadView, self.slimView,
                        self.minimizedView, self.headView, self.edgeHeadView, self.edgeTabView,
-                       self.launcherView, self.dialerView, self.appCallView];
+                       self.launcherView, self.panelView, self.appCallView];
     for (CBGStateView *v in views) {
         v.delegate = self;
         v.hidden = YES;
@@ -238,7 +274,7 @@ static void CBGPrefsChangedCallback(CFNotificationCenterRef center, void *observ
 
 - (void)applyTransparencyToViews {
     NSInteger t = CBGPrefTransparency();
-    for (CBGStateView *v in @[self.incomingView, self.miniView, self.expandedView, self.keypadView, self.slimView, self.minimizedView, self.dialerView, self.appCallView]) {
+    for (CBGStateView *v in @[self.incomingView, self.miniView, self.expandedView, self.keypadView, self.slimView, self.minimizedView, self.panelView, self.appCallView]) {
         [v applyTransparency:t];
     }
 }
@@ -367,7 +403,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
     // Co cuoc goi -> tat nut khoi dong + ban phim quay so + panel app ngay
     if (active || ringing) {
         self.launcherView.hidden = YES;
-        self.dialerView.hidden = YES;
+        self.panelView.hidden = YES;
         self.dialerOpen = NO;
         self.appCallView.hidden = YES;
         self.appPanelOpen = NO;
@@ -451,6 +487,8 @@ static id CBGSafeKVC(id obj, NSString *key) {
     self.sourceBundleID = probe[@"providerID"];
     if (isNew && ![self.loggedProbeUUIDs containsObject:call.UUID.UUIDString]) {
         [self.loggedProbeUUIDs addObject:call.UUID.UUIDString];
+        [self dumpTUInterfaceOnce];
+        [self reprobeCallLater:call.UUID];
         CBGLog(@"Cuoc goi moi: nguon='%@' (provider=%@), handle=%@, video=%@",
                sourceName, probe[@"providerID"] ?: @"(khong do duoc)", CBGMaskedHandle(handle), isVideo ? @"CO" : @"KHONG");
         CBGLog(@"Kha nang do duoc: DTMF=%@, GiuMay=%@, GopNhom=%@",
@@ -580,7 +618,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
 
 - (void)hideAllViews {
     for (UIView *v in @[self.incomingView, self.miniView, self.expandedView, self.keypadView, self.slimView,
-                        self.minimizedView, self.headView, self.edgeHeadView, self.edgeTabView, self.dialerView, self.appCallView]) {
+                        self.minimizedView, self.headView, self.edgeHeadView, self.edgeTabView, self.panelView, self.appCallView]) {
         v.hidden = YES;
     }
     self.statusZoneView.hidden = YES;
@@ -633,9 +671,11 @@ static id CBGSafeKVC(id obj, NSString *key) {
     CBGStateView *target = [self viewForLevel:level];
     if (!target) return;
     CBGLvl old = self.level;
+    CBGStateView *oldView = (old != level) ? [self viewForLevel:old] : nil;
+    if (oldView.hidden) oldView = nil;
     for (UIView *v in @[self.expandedView, self.keypadView, self.slimView, self.minimizedView,
                         self.headView, self.edgeHeadView, self.edgeTabView]) {
-        if (v != target) v.hidden = YES;
+        if (v != target && v != oldView) v.hidden = YES;
     }
     self.incomingView.hidden = YES;
     target.hidden = NO;
@@ -648,11 +688,25 @@ static id CBGSafeKVC(id obj, NSString *key) {
     self.level = level;
     if (old != level) CBGLogD(@"Bong bong: nac %ld -> %ld", (long)old, (long)level);
     if (animated) {
-        target.transform = CGAffineTransformMakeScale(0.92, 0.92);
-        target.alpha = 0.6;
-        [UIView animateWithDuration:0.38 delay:0 usingSpringWithDamping:0.82 initialSpringVelocity:0
+        // Crossfade 2 chieu: nac cu mo dan + thu nhe trong luc nac moi no ra — chuyen dong lien mach,
+        // khong con canh cat dut (nac cu bien mat tuc thi) nhu cac ban truoc
+        target.transform = CGAffineTransformMakeScale(0.94, 0.94);
+        target.alpha = 0.0;
+        [UIView animateWithDuration:0.30 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
                             options:UIViewAnimationOptionCurveEaseOut
-                         animations:^{ target.transform = CGAffineTransformIdentity; target.alpha = 1.0; } completion:nil];
+                         animations:^{
+                             target.transform = CGAffineTransformIdentity;
+                             target.alpha = 1.0;
+                             if (oldView) { oldView.alpha = 0.0; oldView.transform = CGAffineTransformMakeScale(0.96, 0.96); }
+                         } completion:^(BOOL f) {
+                             if (oldView) {
+                                 oldView.hidden = YES;
+                                 oldView.alpha = 1.0;
+                                 oldView.transform = CGAffineTransformIdentity;
+                             }
+                         }];
+    } else if (oldView) {
+        oldView.hidden = YES;
     }
     [self restartIdleTimersForLevel:level];
 }
@@ -797,7 +851,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
         }
         if (view == self.launcherView) {
             [self savePositionOfView:view forKey:@"launcher"];
-        } else if (view == self.dialerView) {
+        } else if (view == self.panelView) {
             [self savePositionOfView:view forKey:@"dialer"];
         } else if (self.mode == CBGModeIncoming) {
             [self savePositionOfView:view forKey:@"incoming"];
@@ -866,28 +920,179 @@ static id CBGSafeKVC(id obj, NSString *key) {
     return self.primaryUUID ? [[NSUUID alloc] initWithUUIDString:self.primaryUUID] : nil;
 }
 
+#pragma mark - Dong co TUCallCenter (duong chinh cho hanh dong cuoc goi)
+// Log 1.3.0 tren may anh: MOI giao dich CXCallController deu bi loi requesttransaction 1
+// (SpringBoard khong phai chu cuoc goi nen CallKit tu choi). TUCallCenter la lop ma giao dien
+// goi mac dinh cua SpringBoard tu dung — chuyen hanh dong sang day, CallKit chi con la du phong.
+
+- (id)tuCallCenter {
+    Class tuCls = NSClassFromString(@"TUCallCenter");
+    if (!tuCls) return nil;
+    @try { return ((id (*)(id, SEL))objc_msgSend)((id)tuCls, @selector(sharedInstance)); }
+    @catch (NSException *e) { return nil; }
+}
+
+- (id)tuCallForUUID:(NSUUID *)uuid {
+    id center = [self tuCallCenter];
+    if (!center || !uuid) return nil;
+    NSArray *tuCalls = CBGSafeKVC(center, @"calls");
+    if (![tuCalls isKindOfClass:[NSArray class]]) return nil;
+    NSString *uuidStr = uuid.UUIDString;
+    for (id tuCall in tuCalls) {
+        for (NSString *k in @[@"uniqueProxyIdentifier", @"UUID", @"uuid", @"callUUID"]) {
+            id v = CBGSafeKVC(tuCall, k);
+            NSString *cand = nil;
+            if ([v isKindOfClass:[NSUUID class]]) cand = [(NSUUID *)v UUIDString];
+            else if ([v isKindOfClass:[NSString class]]) cand = v;
+            if (cand) {
+                if ([cand caseInsensitiveCompare:uuidStr] == NSOrderedSame) return tuCall;
+                break;
+            }
+        }
+    }
+    return nil;
+}
+
+// Goi 1 selector ung vien (0 tham so / 1 object / 1 BOOL); tra YES neu selector ton tai va chay khong vang
+- (BOOL)tuTry:(id)target selector:(NSString *)selName arg:(id)arg boolArg:(BOOL)boolArg kind:(NSInteger)kind {
+    if (!target) return NO;
+    SEL sel = NSSelectorFromString(selName);
+    if (![target respondsToSelector:sel]) return NO;
+    @try {
+        if (kind == 1) ((void (*)(id, SEL, id))objc_msgSend)(target, sel, arg);
+        else if (kind == 2) ((void (*)(id, SEL, BOOL))objc_msgSend)(target, sel, boolArg);
+        else ((void (*)(id, SEL))objc_msgSend)(target, sel);
+        CBGLog(@"TU: %@ OK", selName);
+        return YES;
+    } @catch (NSException *e) {
+        CBGLog(@"TU: %@ -> vang: %@", selName, e.reason ?: @"");
+        return NO;
+    }
+}
+
+- (BOOL)tuEndCallUUID:(NSUUID *)uuid {
+    id center = [self tuCallCenter];
+    id call = [self tuCallForUUID:uuid];
+    if ([self tuTry:center selector:@"disconnectCall:" arg:call boolArg:NO kind:1]) return YES;
+    if ([self tuTry:call selector:@"disconnect" arg:nil boolArg:NO kind:0]) return YES;
+    if ([self tuTry:center selector:@"disconnectAllCalls" arg:nil boolArg:NO kind:0]) return YES;
+    return NO;
+}
+
+- (BOOL)tuAnswerCallUUID:(NSUUID *)uuid {
+    id center = [self tuCallCenter];
+    id call = [self tuCallForUUID:uuid];
+    if ([self tuTry:center selector:@"answerCall:" arg:call boolArg:NO kind:1]) return YES;
+    if ([self tuTry:call selector:@"answer" arg:nil boolArg:NO kind:0]) return YES;
+    return NO;
+}
+
+- (BOOL)tuSetHeldUUID:(NSUUID *)uuid held:(BOOL)held {
+    id call = [self tuCallForUUID:uuid];
+    if ([self tuTry:call selector:@"setHeld:" arg:nil boolArg:held kind:2]) return YES;
+    if ([self tuTry:call selector:(held ? @"hold" : @"unhold") arg:nil boolArg:NO kind:0]) return YES;
+    return NO;
+}
+
+- (BOOL)tuSetMuted:(BOOL)muted uuid:(NSUUID *)uuid {
+    id center = [self tuCallCenter];
+    id call = [self tuCallForUUID:uuid];
+    if ([self tuTry:center selector:@"setMuted:" arg:nil boolArg:muted kind:2]) return YES;
+    if ([self tuTry:call selector:@"setMuted:" arg:nil boolArg:muted kind:2]) return YES;
+    return NO;
+}
+
+- (BOOL)tuPlayDTMF:(NSString *)digit uuid:(NSUUID *)uuid {
+    id call = [self tuCallForUUID:uuid];
+    if ([self tuTry:call selector:@"playDTMF:" arg:digit boolArg:NO kind:1]) return YES;
+    if ([self tuTry:call selector:@"sendDTMF:" arg:digit boolArg:NO kind:1]) return YES;
+    return NO;
+}
+
+// Dump giao dien TUCallCenter + TUCall 1 lan/phien (tren hang doi nen) — bang chung de doc dung
+// khoa lay ten/so/anh va xac nhan selector hanh dong o vong sau
+- (void)dumpTUInterfaceOnce {
+    static BOOL done = NO;
+    if (done) return;
+    done = YES;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        CBGLog(@"[TU-DUMP] bat dau dump giao dien TUCallCenter/TUCall");
+        for (NSString *clsName in @[@"TUCallCenter", @"TUCall"]) {
+            Class cls = NSClassFromString(clsName);
+            if (!cls) { CBGLog(@"[TU-DUMP] khong co class %@", clsName); continue; }
+            unsigned int mc = 0;
+            Method *methods = class_copyMethodList(cls, &mc);
+            NSMutableArray<NSString *> *names = [NSMutableArray array];
+            for (unsigned int i = 0; i < mc; i++) [names addObject:NSStringFromSelector(method_getName(methods[i]))];
+            if (methods) free(methods);
+            unsigned int pm = 0;
+            objc_property_t *props = class_copyPropertyList(cls, &pm);
+            for (unsigned int i = 0; i < pm; i++) [names addObject:[NSString stringWithFormat:@"@property %s", property_getName(props[i])]];
+            if (props) free(props);
+            [names sortUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+            CBGLog(@"[TU-DUMP] %@ co %lu muc (method + property):", clsName, (unsigned long)names.count);
+            for (NSString *n in names) CBGLog(@"[TU-DUMP] %@ :: %@", clsName, n);
+        }
+        id center = nil;
+        @try { center = ((id (*)(id, SEL))objc_msgSend)((id)NSClassFromString(@"TUCallCenter"), @selector(sharedInstance)); } @catch (NSException *e) {}
+        id calls = center ? CBGSafeKVC(center, @"calls") : nil;
+        if ([calls isKindOfClass:[NSArray class]]) {
+            CBGLog(@"[TU-DUMP] center.calls co %lu phan tu; phan tu dau co class: %@",
+                   (unsigned long)[(NSArray *)calls count],
+                   [(NSArray *)calls count] ? NSStringFromClass([[(NSArray *)calls firstObject] class]) : @"(rong)");
+        } else {
+            CBGLog(@"[TU-DUMP] center.calls khong phai NSArray (gia tri: %@)", calls ? NSStringFromClass([calls class]) : @"nil");
+        }
+        CBGLog(@"[TU-DUMP] xong");
+    });
+}
+
+// Do lai TUCall sau 1.2s (luc cuoc goi moi xuat hien, danh sach TU co the chua kip cap nhat) —
+// neu lan nay co ten/so thi cap nhat bong bong + tra Danh ba lay anh
+- (void)reprobeCallLater:(NSUUID *)uuid {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!self.primaryUUID || ![self.primaryUUID isEqualToString:uuid.UUIDString]) return;
+        NSDictionary *p = [self probeTUCallForUUID:uuid];
+        CBGLog(@"Do lai TU sau 1.2s: provider=%@, ten='%@', so=%@",
+               p[@"providerID"] ?: @"(trong)", p[@"displayName"] ?: @"", CBGMaskedHandle(p[@"destinationID"] ?: @""));
+        if ([p[@"displayName"] length] || [p[@"destinationID"] length]) [self refreshCalls];
+    });
+}
+
 #pragma mark - CBGBubbleDelegate
 
 - (void)bubbleAnswer {
     NSUUID *u = [self primaryCallUUID];
-    if (u) { [self sendAction:[[CXAnswerCallAction alloc] initWithCallUUID:u] label:@"Nghe"]; CBGLog(@"Nut Nghe (bong bong goi den)"); }
+    if (!u) return;
+    CBGLog(@"Nut Nghe (bong bong goi den)");
+    if ([self tuAnswerCallUUID:u]) return;
+    CBGLog(@"TU: khong thay duong nghe may — thu CallKit du phong");
+    [self sendAction:[[CXAnswerCallAction alloc] initWithCallUUID:u] label:@"Nghe"];
 }
 - (void)bubbleEnd {
     NSUUID *u = [self primaryCallUUID];
-    if (u) { [self sendAction:[[CXEndCallAction alloc] initWithCallUUID:u] label:@"Ket thuc/Tu choi"]; CBGLog(@"Nut Cup/Tu choi"); }
+    if (!u) return;
+    CBGLog(@"Nut Cup/Tu choi");
+    if ([self tuEndCallUUID:u]) return;
+    CBGLog(@"TU: khong thay duong cup may — thu CallKit du phong");
+    [self sendAction:[[CXEndCallAction alloc] initWithCallUUID:u] label:@"Ket thuc/Tu choi"];
 }
 - (void)bubbleAnswerSecond {
     if (!self.secondUUID) return;
     NSUUID *u = [[NSUUID alloc] initWithUUIDString:self.secondUUID];
-    [self sendAction:[[CXAnswerCallAction alloc] initWithCallUUID:u] label:@"Nghe cuoc thu 2"];
-    CBGLog(@"Cuoc thu 2: Nghe (cuoc hien tai se bi giu theo CallKit)");
+    CBGLog(@"Cuoc thu 2: Nghe");
+    if (![self tuAnswerCallUUID:u]) {
+        [self sendAction:[[CXAnswerCallAction alloc] initWithCallUUID:u] label:@"Nghe cuoc thu 2"];
+    }
     self.miniView.hidden = YES;
 }
 - (void)bubbleEndSecond {
     if (!self.secondUUID) return;
     NSUUID *u = [[NSUUID alloc] initWithUUIDString:self.secondUUID];
-    [self sendAction:[[CXEndCallAction alloc] initWithCallUUID:u] label:@"Tu choi cuoc thu 2"];
     CBGLog(@"Cuoc thu 2: Tu choi");
+    if (![self tuEndCallUUID:u]) {
+        [self sendAction:[[CXEndCallAction alloc] initWithCallUUID:u] label:@"Tu choi cuoc thu 2"];
+    }
     self.miniView.hidden = YES;
     self.secondUUID = nil;
 }
@@ -895,7 +1100,10 @@ static id CBGSafeKVC(id obj, NSString *key) {
     NSUUID *u = [self primaryCallUUID];
     if (!u) return;
     self.mutedLocal = !self.mutedLocal;
-    [self sendAction:[[CXSetMutedCallAction alloc] initWithCallUUID:u muted:self.mutedLocal] label:self.mutedLocal ? @"Tat tieng" : @"Bat tieng"];
+    if (![self tuSetMuted:self.mutedLocal uuid:u]) {
+        CBGLog(@"TU: khong thay duong tat tieng — thu CallKit du phong");
+        [self sendAction:[[CXSetMutedCallAction alloc] initWithCallUUID:u muted:self.mutedLocal] label:self.mutedLocal ? @"Tat tieng" : @"Bat tieng"];
+    }
     self.display.muted = self.mutedLocal;
     [self updateVisibleViews];
     [self noteInteraction];
@@ -966,8 +1174,11 @@ static id CBGSafeKVC(id obj, NSString *key) {
     if (!u) return;
     CXCall *c = [self callWithUUID:u];
     BOOL target = !(c.isOnHold);
-    [self sendAction:[[CXSetHeldCallAction alloc] initWithCallUUID:u onHold:target] label:target ? @"Giu may" : @"Bo giu may"];
     CBGLog(@"Nut Giu may -> %@", target ? @"GIU" : @"BO GIU");
+    if (![self tuSetHeldUUID:u held:target]) {
+        CBGLog(@"TU: khong thay duong giu may — thu CallKit du phong");
+        [self sendAction:[[CXSetHeldCallAction alloc] initWithCallUUID:u onHold:target] label:target ? @"Giu may" : @"Bo giu may"];
+    }
     [self noteInteraction];
 }
 - (void)bubbleKeypadOpen {
@@ -982,8 +1193,10 @@ static id CBGSafeKVC(id obj, NSString *key) {
 - (void)bubbleDigit:(NSString *)digit {
     NSUUID *u = [self primaryCallUUID];
     if (!u) return;
-    CXPlayDTMFCallAction *a = [[CXPlayDTMFCallAction alloc] initWithCallUUID:u digits:digit type:CXPlayDTMFCallActionTypeSingleTone];
-    [self sendAction:a label:[NSString stringWithFormat:@"DTMF %@", digit]];
+    if (![self tuPlayDTMF:digit uuid:u]) {
+        CXPlayDTMFCallAction *a = [[CXPlayDTMFCallAction alloc] initWithCallUUID:u digits:digit type:CXPlayDTMFCallActionTypeSingleTone];
+        [self sendAction:a label:[NSString stringWithFormat:@"DTMF %@", digit]];
+    }
     [self.keypadView appendDigitDisplay:digit];
     [self noteInteraction];
 }
@@ -1068,6 +1281,17 @@ static id CBGSafeKVC(id obj, NSString *key) {
 
 - (void)onStatusZoneTap {
     gCBGLastAction = @"cham goc trai thanh trang thai";
+    // Icon da bi keo vao dau X an di -> cham goc trai la duong GOI ICON VE truoc (khong mo ban phim o lan nay)
+    if (CBGPrefLauncherHidden()) {
+        CBGSetPrefBool(CBGKeyLauncherHidden, NO);
+        CBGLog(@"Cham goc trai: icon dang bi an boi dau X -> HIEN LAI icon truoc");
+        [self updateLauncherVisibility];
+        self.launcherView.transform = CGAffineTransformMakeScale(0.4, 0.4);
+        [UIView animateWithDuration:0.38 delay:0 usingSpringWithDamping:0.62 initialSpringVelocity:0
+                            options:UIViewAnimationOptionCurveEaseOut
+                         animations:^{ self.launcherView.transform = CGAffineTransformIdentity; } completion:nil];
+        return;
+    }
     CBGLog(@"Mo bang goi: cham goc trai thanh trang thai");
     [self bubbleLauncherTap];
 }
@@ -1112,30 +1336,32 @@ static id CBGSafeKVC(id obj, NSString *key) {
 - (void)openDialer {
     self.dialerOpen = YES;
     [self.dialNumber setString:@""];
-    [self.dialerView updateNumber:self.dialNumber];
+    [self.panelView updateNumber:self.dialNumber];
     self.launcherView.hidden = YES;
-    self.dialerView.hidden = NO;
+    self.panelView.hidden = NO;
     CGRect b = self.hostVC.view.bounds;
     double fx, fy;
     if (CBGLoadPosition(@"dialer", &fx, &fy)) {
-        self.dialerView.center = CGPointMake(fx * b.size.width, fy * b.size.height);
+        self.panelView.center = CGPointMake(fx * b.size.width, fy * b.size.height);
     } else {
-        self.dialerView.center = CGPointMake(b.size.width / 2.0, b.size.height * 0.46);
+        self.panelView.center = CGPointMake(b.size.width / 2.0, b.size.height * 0.46);
     }
-    [self clampViewToSafeArea:self.dialerView];
-    [self attachPanTo:self.dialerView];
-    [self.hostVC.view bringSubviewToFront:self.dialerView];
-    self.dialerView.transform = CGAffineTransformMakeScale(0.92, 0.92);
-    self.dialerView.alpha = 0.6;
+    [self clampViewToSafeArea:self.panelView];
+    [self attachPanTo:self.panelView];
+    [self.hostVC.view bringSubviewToFront:self.panelView];
+    self.panelView.transform = CGAffineTransformMakeScale(0.92, 0.92);
+    self.panelView.alpha = 0.6;
     [UIView animateWithDuration:0.38 delay:0 usingSpringWithDamping:0.82 initialSpringVelocity:0
                         options:UIViewAnimationOptionCurveEaseOut
-                     animations:^{ self.dialerView.transform = CGAffineTransformIdentity; self.dialerView.alpha = 1.0; } completion:nil];
-    CBGLogD(@"Ban phim quay so: mo");
+                     animations:^{ self.panelView.transform = CGAffineTransformIdentity; self.panelView.alpha = 1.0; } completion:nil];
+    // Kich hoat tai du lieu cho tab dang chon (panel tu goi panelDidSwitchTab -> nap du lieu neu cu)
+    [self.panelView selectTab:self.panelView.currentTab];
+    CBGLogD(@"Bang goi 4 muc: mo (tab %ld)", (long)self.panelView.currentTab);
 }
 
 - (void)closeDialer {
     self.dialerOpen = NO;
-    self.dialerView.hidden = YES;
+    self.panelView.hidden = YES;
     [self updateLauncherVisibility];
     CBGLogD(@"Ban phim quay so: dong");
 }
@@ -1320,20 +1546,45 @@ static NSString *CBGFrontmostBundleID(void) {
 - (void)bubbleDialDigit:(NSString *)digit {
     if (self.dialNumber.length >= 20) return;
     [self.dialNumber appendString:digit];
-    [self.dialerView updateNumber:self.dialNumber];
+    [self.panelView updateNumber:self.dialNumber];
 }
 - (void)bubbleDialBackspace {
     if (self.dialNumber.length) [self.dialNumber deleteCharactersInRange:NSMakeRange(self.dialNumber.length - 1, 1)];
-    [self.dialerView updateNumber:self.dialNumber];
+    [self.panelView updateNumber:self.dialNumber];
 }
 - (void)bubbleDialClose {
     [self closeDialer];
 }
-- (void)bubbleDialContacts {
-    CBGLog(@"Ban phim quay so: mo app Dien thoai (Danh ba / Gan day)");
-    self.sourceBundleID = nil;
-    [self openOwningApp];
-    [self closeDialer];
+- (void)panelDidSwitchTab:(NSInteger)tab {
+    if (tab == 3) return; // Ban phim khong can du lieu
+    // Du lieu con moi (<60s) thi giu nguyen, cu thi tai lai
+    if (self.panelDataStamp && [[NSDate date] timeIntervalSinceDate:self.panelDataStamp] < 60 && self.panelLoadedTabs[@(tab)]) return;
+    [self loadPanelDataForTab:tab];
+}
+
+- (void)loadPanelDataForTab:(NSInteger)tab {
+    __weak typeof(self) ws = self;
+    CBGDataDone done = ^(NSArray<CBGListItem *> *items, NSString *note) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            typeof(self) ss = ws;
+            if (!ss) return;
+            ss.panelDataStamp = [NSDate date];
+            if (!ss.panelLoadedTabs) ss.panelLoadedTabs = [NSMutableDictionary dictionary];
+            ss.panelLoadedTabs[@(tab)] = @YES;
+            [ss.panelView setItems:items forTab:tab];
+            CBGLog(@"[DATA] Bang goi tab %@: %@", @[@"Ua thich", @"Gan day", @"Danh ba", @"Ban phim"][(NSUInteger)tab], note);
+        });
+    };
+    if (tab == 0) CBGLoadFavoritesItems(done);
+    else if (tab == 1) CBGLoadRecentsItems(done);
+    else if (tab == 2) CBGLoadContactsItems(done);
+}
+
+- (void)panelCallNumber:(NSString *)number {
+    if (!number.length) return;
+    CBGLog(@"Bang goi: cham dong danh sach -> goi %@", CBGMaskedHandle(number));
+    [self.dialNumber setString:number];
+    [self placeCallVideo:NO];
 }
 - (void)bubbleDialCall {
     [self placeCallVideo:NO];

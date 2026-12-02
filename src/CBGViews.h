@@ -1,5 +1,6 @@
-// CallBubble Glass 1.2.6 — cac view bong bong (dung asset PNG + 1 lop blur runtime)
+// CallBubble Glass 1.3.1 — cac view bong bong (dung asset PNG + 1 lop blur runtime)
 #import <UIKit/UIKit.h>
+#import "CBGData.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -46,8 +47,10 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)bubbleDialBackspace;
 - (void)bubbleDialCall;                    // goi thoai
 - (void)bubbleDialVideoCall;               // goi video (FaceTime)
-- (void)bubbleDialClose;                   // dong ban phim quay so, ve nut khoi dong
-- (void)bubbleDialContacts;                // mo app Dien thoai (Danh ba / Gan day)
+- (void)bubbleDialClose;                   // dong bang goi, ve nut khoi dong
+// Bang goi 4 muc (1.3.1)
+- (void)panelDidSwitchTab:(NSInteger)tab;  // 0 = Ua thich, 1 = Gan day, 2 = Danh ba, 3 = Ban phim
+- (void)panelCallNumber:(NSString *)number; // cham 1 dong danh sach -> goi ngay so do
 // Panel "Goi qua <app>" khi dang o trong app chat (Messenger/Zalo/WhatsApp/Telegram)
 - (void)bubbleAppCallRow:(NSInteger)row;   // 0 = tab Cuoc goi / mo app, 1 = danh sach chat, 2 = quay so SIM
 - (void)bubbleAppCallClose;
@@ -102,8 +105,11 @@ NS_ASSUME_NONNULL_BEGIN
 @interface CBGLauncherView : CBGStateView   // nut khoi dong 64 khi chua co cuoc goi (vong kinh + glyph dien thoai)
 @end
 
-@interface CBGDialerView : CBGStateView     // 342x612 — ban phim QUAY SO de chu dong goi
+@interface CBGPanelView : CBGStateView      // 342x664 — bang goi 4 muc (Ua thich / Gan day / Danh ba / Ban phim)
 - (void)updateNumber:(NSString *)number;
+- (void)setItems:(NSArray<CBGListItem *> *)items forTab:(NSInteger)tab;
+- (void)selectTab:(NSInteger)tab;
+@property (nonatomic, assign, readonly) NSInteger currentTab;
 @end
 
 @interface CBGAppCallView : CBGStateView    // 342x520 — panel "Goi qua <app>" khi dang o trong app chat

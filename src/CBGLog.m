@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.6 — prefs + log + asset (CBGCommon)
+// CallBubble Glass 1.3.1 — prefs + log + asset (CBGCommon)
 #import "CBGCommon.h"
 #import <UIKit/UIKit.h>
 #include <fcntl.h>
@@ -12,6 +12,7 @@ NSString *const CBGCallNotification = @"com.anhdang.callbubbleglass/callnow";
 
 NSString *CBGStateFilePath(void) { return @"/var/mobile/Documents/CallBubbleGlass-state.plist"; }
 NSString *CBGCallFilePath(void) { return @"/var/mobile/Documents/CallBubbleGlass-call.plist"; }
+NSString *CBGUIStateFilePath(void) { return @"/var/mobile/Documents/CallBubbleGlass-uistate.plist"; }
 
 NSString *const CBGKeyEnabled = @"enabled";
 NSString *const CBGKeyTransparency = @"transparency";
@@ -22,12 +23,13 @@ NSString *const CBGKeyDetailedLog = @"detailedLog";
 NSString *const CBGKeyLauncher = @"launcher";
 NSString *const CBGKeyOpenMethod = @"openMethod";
 NSString *const CBGKeyLauncherHidden = @"launcherHidden";
+NSString *const CBGKeyHideStockUI = @"hideStockUI";
 
 static NSDictionary *gPrefsCache;
 static void CBGLoadPrefsCache(void) {
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
     for (NSString *k in @[CBGKeyEnabled, CBGKeyTransparency, CBGKeyMinimizeStyle, CBGKeyAutoCollapse,
-                          CBGKeyIntegrationSlot, CBGKeyDetailedLog, CBGKeyLauncher, CBGKeyOpenMethod, CBGKeyLauncherHidden]) {
+                          CBGKeyIntegrationSlot, CBGKeyDetailedLog, CBGKeyLauncher, CBGKeyOpenMethod, CBGKeyLauncherHidden, CBGKeyHideStockUI]) {
         id v = CFBridgingRelease(CFPreferencesCopyAppValue((__bridge CFStringRef)k, (__bridge CFStringRef)CBGPrefsDomain));
         if (v) d[k] = v;
     }
@@ -57,6 +59,7 @@ NSInteger CBGPrefOpenMethod(void) {
     return s;
 }
 BOOL CBGPrefLauncherHidden(void) { return CBGPrefBool(CBGKeyLauncherHidden, NO); }
+BOOL CBGPrefHideStockUI(void) { return CBGPrefBool(CBGKeyHideStockUI, YES); }
 void CBGSetPrefBool(NSString *key, BOOL value) {
     CFPreferencesSetAppValue((__bridge CFStringRef)key, (__bridge CFPropertyListRef)@(value),
                              (__bridge CFStringRef)CBGPrefsDomain);
@@ -151,7 +154,7 @@ void CBGLogD(NSString *format, ...) {
 
 void CBGLogSessionHeader(void) {
     UIDevice *d = [UIDevice currentDevice];
-    CBGLog(@"=== CallBubble Glass 1.2.6 | iOS %@ | %@ | bat log chi tiet: %@ ===",
+    CBGLog(@"=== CallBubble Glass 1.3.1 | iOS %@ | %@ | bat log chi tiet: %@ ===",
            d.systemVersion, d.model, CBGPrefDetailedLog() ? @"CO" : @"KHONG");
 }
 

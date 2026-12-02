@@ -1,9 +1,12 @@
-// CallBubble Glass 1.2.6 — view bong bong.
+// CallBubble Glass 1.3.1 — view bong bong.
 // Nguyen tac: chi dung asset PNG lam tam kinh + 1 lop blur runtime duy nhat (khong long blur),
 // noi dung la phan tu rieng neo bang frame tinh lai trong layoutSubviews (khong khoa khung luc khoi tao).
 #import "CBGViews.h"
 #import "CBGCommon.h"
 #import <CoreImage/CoreImage.h>
+#import <objc/message.h>
+#import <math.h>
+#import <stdlib.h>
 
 static UIColor *CBGHex(uint32_t rgb) {
     return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0
@@ -171,6 +174,54 @@ static UIImage *CBGGrayscale(UIImage *img) {
 }
 @end
 
+// ===== Nang cap backdrop: bao hoa mau + khuc xa displacement (API rieng, do runtime) =====
+// Nguyen tac: chi GAN THU — tao duoc filter nao thi gan filter do; loi o bat ky buoc nao thi
+// giu nguyen blur mac dinh cua he thong. Ket qua gan duoc ghi 1 dong [GLASS] moi phien de doi
+// chieu; phan "be cong nen" that hay khong chi co mat anh tren may that moi chung minh duoc.
+static BOOL gCBGGlassLogged = NO;
+
+static CGImageRef CBGDisplacementImage(void) {
+    static CGImageRef img = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        const int W = 96, H = 96;
+        // Ban do dich chuyen: lech manh nhat o dai mep, gan trung tinh o giua (cong thuc cua minh hoa preview-13)
+        static const double pts[7][2] = {{0, 0}, {0.04, 0.55}, {0.13, 0.22}, {0.5, 0.05}, {0.87, -0.22}, {0.96, -0.55}, {1, 0}};
+        uint8_t *px = (uint8_t *)calloc((size_t)(W * H * 4), 1);
+        if (!px) return;
+        for (int y = 0; y < H; y++) {
+            for (int x = 0; x < W; x++) {
+                double u = (double)x / (W - 1), v = (double)y / (H - 1);
+                double du = 0, dv = 0;
+                for (int i = 0; i < 6; i++) {
+                    double t0 = pts[i][0], t1 = pts[i + 1][0];
+                    if (u >= t0 && u <= t1) { double f = (u - t0) / (t1 - t0); du = pts[i][1] + f * (pts[i + 1][1] - pts[i][1]); }
+                    if (v >= t0 && v <= t1) { double f = (v - t0) / (t1 - t0); dv = pts[i][1] + f * (pts[i + 1][1] - pts[i][1]); }
+                }
+                uint8_t *p = px + (size_t)(y * W + x) * 4;
+                p[0] = (uint8_t)lround(128 + du * 46);
+                p[1] = (uint8_t)lround(128 + dv * 46);
+                p[2] = 128;
+                p[3] = 255;
+            }
+        }
+        CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+        CGContextRef ctx = CGBitmapContextCreate(px, (size_t)W, (size_t)H, 8, (size_t)(W * 4), cs, kCGImageAlphaPremultipliedLast);
+        if (ctx) { img = CGBitmapContextCreateImage(ctx); CGContextRelease(ctx); }
+        CGColorSpaceRelease(cs);
+        // px giu nguyen (du lieu nen cua image) — 96x96 co dinh, khong dang ke
+    });
+    return img;
+}
+
+static id CBGMakeCAFilter(NSString *type) {
+    Class cls = NSClassFromString(@"CAFilter");
+    if (!cls) return nil;
+    id f = nil;
+    @try { f = ((id (*)(id, SEL, id))objc_msgSend)((id)cls, @selector(filterWithType:), type); } @catch (NSException *e) {}
+    return f;
+}
+
 // ===== Lop nen kinh dung chung: blur (duoi) + tam PNG asset (tren) + tint theo slider =====
 @implementation CBGStateView {
     UIVisualEffectView *_blurView;
@@ -184,6 +235,7 @@ static UIImage *CBGGrayscale(UIImage *img) {
     _blurView.layer.cornerRadius = radius;
     _blurView.clipsToBounds = YES;
     [self addSubview:_blurView];
+    [self tryUpgradeBackdrop:_blurView];
     _plateView = [[UIImageView alloc] init];
     UIImage *img = CBGAssetImage(plate);
     if (img) {
@@ -202,6 +254,52 @@ static UIImage *CBGGrayscale(UIImage *img) {
     self.layer.shadowOpacity = 0.25;
     self.layer.shadowRadius = 24;
     self.layer.shadowOffset = CGSizeMake(0, 10);
+}
+- (void)tryUpgradeBackdrop:(UIVisualEffectView *)effectView {
+    @try {
+        UIView *backdrop = nil;
+        for (UIView *sub in effectView.subviews) {
+            if ([NSStringFromClass([sub class]) rangeOfString:@"Backdrop"].location != NSNotFound) { backdrop = sub; break; }
+        }
+        if (!backdrop) {
+            if (!gCBGGlassLogged) { gCBGGlassLogged = YES; CBGLog(@"[GLASS] khong tim thay backdrop view trong UIVisualEffectView — giu blur mac dinh"); }
+            return;
+        }
+        CALayer *layer = backdrop.layer;
+        NSMutableArray *filters = [layer.filters mutableCopy] ?: [NSMutableArray array];
+        NSUInteger before = filters.count;
+        BOOL satOK = NO, dispOK = NO;
+        id sat = CBGMakeCAFilter(@"colorSaturate");
+        if (sat) {
+            @try { [sat setValue:@1.3 forKey:@"inputAmount"]; [filters addObject:sat]; satOK = YES; } @catch (NSException *e) {}
+        }
+        id disp = CBGMakeCAFilter(@"displacementMap");
+        CGImageRef map = CBGDisplacementImage();
+        if (disp && map) {
+            for (NSString *key in @[@"inputDisplacementImage", @"inputImage"]) {
+                @try {
+                    [disp setValue:(__bridge id)map forKey:key];
+                    if ([disp valueForKey:key]) { dispOK = YES; break; }
+                } @catch (NSException *e) {}
+            }
+            if (dispOK) {
+                for (NSString *key in @[@"inputScale", @"inputAmount"]) {
+                    @try { [disp setValue:@1.0 forKey:key]; break; } @catch (NSException *e) {}
+                }
+                [filters addObject:disp];
+            }
+        }
+        if (satOK || dispOK) layer.filters = filters;
+        if (!gCBGGlassLogged) {
+            gCBGGlassLogged = YES;
+            CBGLog(@"[GLASS] backdrop %@ (filter %lu -> %lu): bao hoa=%@, khuc xa displacement=%@",
+                   NSStringFromClass([layer class]), (unsigned long)before, (unsigned long)filters.count,
+                   satOK ? @"DA GAN" : @"khong tao duoc",
+                   dispOK ? @"DA GAN (hieu ung be cong nen cho anh kiem chung bang mat)" : @"khong gan duoc — giu mo + bao hoa");
+        }
+    } @catch (NSException *e) {
+        if (!gCBGGlassLogged) { gCBGGlassLogged = YES; CBGLog(@"[GLASS] nang cap backdrop loi (%@) — giu blur mac dinh", e.name); }
+    }
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
@@ -579,16 +677,24 @@ static UIImage *CBGGrayscale(UIImage *img) {
         [self addSubview:_displayLabel];
         _digitBtns = [NSMutableArray array];
         NSArray<NSString *> *keys = @[@"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"9", @"*", @"0", @"#"];
-        NSArray<NSString *> *subs = @[@"", @"ABC", @"DEF", @"GHI", @"JKL", @"MNO", @"PQRS", @"TUV", @"WXYZ", @"", @"", @""];
+        NSArray<NSString *> *subs = @[@"", @"ABC", @"DEF", @"GHI", @"JKL", @"MNO", @"PQRS", @"TUV", @"WXYZ", @"", @"+", @""];
         for (NSUInteger i = 0; i < keys.count; i++) {
-            NSString *cap = subs[i].length ? [NSString stringWithFormat:@"%@\n%@", keys[i], subs[i]] : keys[i];
             CBGDiscButton *b = [[CBGDiscButton alloc] initWithDiscSize:72 glyph:@"" caption:nil];
-            // Dia so ve bang chu SF Pro (khong dung glyph) — dung captionLabel lam so chinh
+            // So chinh va chu phu la 2 nhan RIENG (ban cu gop 1 nhan 2 dong cung co chu 26 -> dong chu bi
+            // khung nhan 50pt cat mat; anh bao khong thay chu duoi so)
             b.glyphView.hidden = YES;
-            UILabel *num = CBGLabel(cap, [UIFont systemFontOfSize:26 weight:UIFontWeightMedium], CBGTextPrimary(), NSTextAlignmentCenter);
-            num.numberOfLines = 2;
+            UILabel *num = CBGLabel(keys[i], [UIFont systemFontOfSize:28 weight:UIFontWeightMedium], CBGTextPrimary(), NSTextAlignmentCenter);
             num.tag = 7000 + (NSInteger)i;
+            num.frame = CGRectMake(0, subs[i].length ? 11 : 19, 72, 34);
             [b addSubview:num];
+            if (subs[i].length) {
+                NSMutableAttributedString *sub = [[NSMutableAttributedString alloc] initWithString:subs[i]];
+                [sub addAttribute:NSKernAttributeName value:@2.4 range:NSMakeRange(0, sub.length)];
+                UILabel *sl = CBGLabel(@"", [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold], CBGTextSecondary(), NSTextAlignmentCenter);
+                sl.attributedText = sub;
+                sl.frame = CGRectMake(0, 45, 72, 13);
+                [b addSubview:sl];
+            }
             b.accessibilityLabel = keys[i];
             [b addTarget:self action:@selector(onDigit:) forControlEvents:UIControlEventTouchUpInside];
             [self addSubview:b];
@@ -620,8 +726,6 @@ static UIImage *CBGGrayscale(UIImage *img) {
         NSUInteger r = i / 3, c = i % 3;
         CBGDiscButton *b = self.digitBtns[i];
         b.frame = CGRectMake(gx + c * (disc + gx), startY + r * rowH, disc, disc);
-        UILabel *num = (UILabel *)[b viewWithTag:7000 + (NSInteger)i];
-        num.frame = CGRectMake(0, 12, disc, 50);
     }
     self.backBtn.frame = CGRectMake(20, h - 56 - 16, 56, 56);
     self.endBtn.frame = CGRectMake(w - 20 - 200, h - 56 - 16, 200, 56);
@@ -981,7 +1085,7 @@ static UIImage *CBGGrayscale(UIImage *img) {
 
 // ===== Nut khoi dong 64 (hien khi chua co cuoc goi — cham de quay so) =====
 @interface CBGLauncherView ()
-@property (nonatomic, strong) UIImageView *ringView;
+@property (nonatomic, strong) UIImageView *discView;
 @property (nonatomic, strong) UIImageView *glyphView;
 @property (nonatomic, strong) UIView *dotView;
 @end
@@ -990,10 +1094,11 @@ static UIImage *CBGGrayscale(UIImage *img) {
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
-        _ringView = [[UIImageView alloc] initWithImage:CBGAssetImage(@"glass_head_ring")];
-        _ringView.contentMode = UIViewContentModeScaleAspectFit;
-        [self addSubview:_ringView];
-        _glyphView = [[UIImageView alloc] initWithImage:CBGGlyph(@"phone.fill", 13, CBGAcceptGreen())];
+        // Dia kinh xanh bong day du (1.3.1) — ban truoc chi con vong ring mong, trong nhu mat kinh
+        _discView = [[UIImageView alloc] initWithImage:CBGAssetImage(@"glass_launcher_bg")];
+        _discView.contentMode = UIViewContentModeScaleAspectFit;
+        [self addSubview:_discView];
+        _glyphView = [[UIImageView alloc] initWithImage:CBGGlyph(@"phone.fill", 13, [UIColor whiteColor])];
         _glyphView.contentMode = UIViewContentModeCenter;
         [self addSubview:_glyphView];
         _dotView = [[UIView alloc] init];
@@ -1017,7 +1122,7 @@ static UIImage *CBGGrayscale(UIImage *img) {
 - (void)buildGlassWithPlate:(NSString *)plate cap:(CGFloat)cap radius:(CGFloat)radius {}
 - (void)applyTransparency:(NSInteger)t {}
 - (void)layoutSubviews {
-    self.ringView.frame = self.bounds;
+    self.discView.frame = self.bounds;
     self.glyphView.frame = self.bounds;
     self.dotView.frame = CGRectMake(self.bounds.size.width - 9, self.bounds.size.height - 9, 6, 6);
 }
@@ -1029,59 +1134,123 @@ static UIImage *CBGGrayscale(UIImage *img) {
 - (void)onTap { [self.delegate bubbleLauncherTap]; }
 @end
 
-// ===== Ban phim quay so 342x612 (chu dong goi khi chua co cuoc goi) =====
-@interface CBGDialerView ()
-@property (nonatomic, strong) UILabel *displayLabel;
-@property (nonatomic, strong) UIButton *contactsBtn;
+// ===== Bang goi 4 muc 342x664 (1.3.1): Ua thich / Gan day / Danh ba / Ban phim =====
+@interface CBGPanelCell : UITableViewCell
+@property (nonatomic, strong) CBGAvatarView *avatarView;
+@property (nonatomic, strong) UILabel *nameLabel;
+@property (nonatomic, strong) UILabel *subLabel;
+@property (nonatomic, strong) UIButton *callBtn;
+@property (nonatomic, copy, nullable) void (^onCall)(void);
+@end
+
+@implementation CBGPanelCell
+- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)rid {
+    self = [super initWithStyle:style reuseIdentifier:rid];
+    if (self) {
+        self.backgroundColor = [UIColor clearColor];
+        self.selectionStyle = UITableViewCellSelectionStyleNone;
+        _avatarView = [[CBGAvatarView alloc] initWithFrame:CGRectMake(0, 0, 48, 48)];
+        [self.contentView addSubview:_avatarView];
+        _nameLabel = CBGLabel(@"", [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold], CBGTextPrimary(), NSTextAlignmentLeft);
+        [self.contentView addSubview:_nameLabel];
+        _subLabel = CBGLabel(@"", [UIFont systemFontOfSize:12.5 weight:UIFontWeightRegular], CBGTextSecondary(), NSTextAlignmentLeft);
+        [self.contentView addSubview:_subLabel];
+        _callBtn = [UIButton buttonWithType:UIButtonTypeCustom];
+        _callBtn.backgroundColor = CBGAcceptGreen();
+        _callBtn.layer.cornerRadius = 17;
+        [_callBtn setImage:CBGGlyph(@"phone.fill", 15, [UIColor whiteColor]) forState:UIControlStateNormal];
+        [_callBtn addTarget:self action:@selector(tappedCall) forControlEvents:UIControlEventTouchUpInside];
+        [self.contentView addSubview:_callBtn];
+    }
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat w = self.contentView.bounds.size.width;
+    self.avatarView.frame = CGRectMake(16, 8, 48, 48);
+    self.nameLabel.frame = CGRectMake(76, 12, w - 76 - 58, 20);
+    self.subLabel.frame = CGRectMake(76, 35, w - 76 - 58, 16);
+    self.callBtn.frame = CGRectMake(w - 50, 15, 34, 34);
+}
+- (void)tappedCall { if (self.onCall) self.onCall(); }
+@end
+
+@interface CBGPanelView () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
 @property (nonatomic, strong) UIButton *closeBtn;
+@property (nonatomic, strong) UILabel *titleLabel;
+@property (nonatomic, strong) UIView *keypadContent;
+@property (nonatomic, strong) UILabel *displayLabel;
 @property (nonatomic, strong) NSMutableArray<CBGDiscButton *> *digitBtns;
 @property (nonatomic, strong) CBGDiscButton *backspaceBtn;
 @property (nonatomic, strong) CBGDiscButton *videoBtn;
 @property (nonatomic, strong) UIButton *callBtn;
+@property (nonatomic, strong) UIView *listContent;
+@property (nonatomic, strong) UIView *searchBox;
+@property (nonatomic, strong) UITextField *searchField;
+@property (nonatomic, strong) UITableView *tableView;
+@property (nonatomic, strong) UILabel *emptyLabel;
+@property (nonatomic, strong, nullable) NSArray<CBGListItem *> *itemsFav;
+@property (nonatomic, strong, nullable) NSArray<CBGListItem *> *itemsRec;
+@property (nonatomic, strong, nullable) NSArray<CBGListItem *> *itemsCon;
+@property (nonatomic, strong) NSArray<CBGListItem *> *shownItems;
+@property (nonatomic, strong) UIView *tabBar;
+@property (nonatomic, strong) UIView *tabHighlight;
+@property (nonatomic, strong) NSMutableArray<UIView *> *tabItems;
+@property (nonatomic, assign, readwrite) NSInteger currentTab;
 @end
 
-@implementation CBGDialerView
+@implementation CBGPanelView
+static NSString *CBGPanelTitle(NSInteger tab) {
+    return @[@"Ưa thích", @"Gần đây", @"Danh bạ", @"Bàn phím"][tab];
+}
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
-        [self buildGlassWithPlate:@"glass_expanded_keypad_bg" cap:41 radius:40];
+        [self buildGlassWithPlate:@"glass_panel_bg" cap:41 radius:40];
+        _currentTab = 3; // mo dau o Ban phim
+        _shownItems = @[];
         _closeBtn = [UIButton buttonWithType:UIButtonTypeCustom];
         [_closeBtn setBackgroundImage:CBGAssetImage(@"btn_disc_normal") forState:UIControlStateNormal];
         [_closeBtn setImage:CBGGlyph(@"chevron.down", 16, [UIColor whiteColor]) forState:UIControlStateNormal];
         [_closeBtn addTarget:self action:@selector(onClose) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_closeBtn];
-        _displayLabel = CBGLabel(@"Nhập số", [UIFont systemFontOfSize:32 weight:UIFontWeightMedium], CBGTextPrimary(), NSTextAlignmentCenter);
+        _titleLabel = CBGLabel(@"Bàn phím", [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], [CBGTextPrimary() colorWithAlphaComponent:0.85], NSTextAlignmentCenter);
+        [self addSubview:_titleLabel];
+        // ---- Noi dung Ban phim ----
+        _keypadContent = [[UIView alloc] init];
+        [self addSubview:_keypadContent];
+        _displayLabel = CBGLabel(@"Nhập số", [UIFont systemFontOfSize:30 weight:UIFontWeightMedium], CBGTextPrimary(), NSTextAlignmentCenter);
         _displayLabel.adjustsFontSizeToFitWidth = YES;
         _displayLabel.minimumScaleFactor = 0.45;
-        [self addSubview:_displayLabel];
-        _contactsBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-        [_contactsBtn setTitle:@"Mở Danh bạ / Cuộc gọi gần đây" forState:UIControlStateNormal];
-        [_contactsBtn setTitleColor:CBGMint() forState:UIControlStateNormal];
-        _contactsBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-        [_contactsBtn addTarget:self action:@selector(onContacts) forControlEvents:UIControlEventTouchUpInside];
-        [self addSubview:_contactsBtn];
+        [_keypadContent addSubview:_displayLabel];
         _digitBtns = [NSMutableArray array];
         NSArray<NSString *> *keys = @[@"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"9", @"*", @"0", @"#"];
-        NSArray<NSString *> *subs = @[@"", @"ABC", @"DEF", @"GHI", @"JKL", @"MNO", @"PQRS", @"TUV", @"WXYZ", @"", @"", @""];
+        NSArray<NSString *> *subs = @[@"", @"ABC", @"DEF", @"GHI", @"JKL", @"MNO", @"PQRS", @"TUV", @"WXYZ", @"", @"+", @""];
         for (NSUInteger i = 0; i < keys.count; i++) {
             CBGDiscButton *b = [[CBGDiscButton alloc] initWithDiscSize:72 glyph:@"" caption:nil];
             b.glyphView.hidden = YES;
-            NSString *cap = subs[i].length ? [NSString stringWithFormat:@"%@\n%@", keys[i], subs[i]] : keys[i];
-            UILabel *num = CBGLabel(cap, [UIFont systemFontOfSize:26 weight:UIFontWeightMedium], CBGTextPrimary(), NSTextAlignmentCenter);
-            num.numberOfLines = 2;
-            num.tag = 8000 + (NSInteger)i;
+            UILabel *num = CBGLabel(keys[i], [UIFont systemFontOfSize:28 weight:UIFontWeightMedium], CBGTextPrimary(), NSTextAlignmentCenter);
+            num.frame = CGRectMake(0, subs[i].length ? 11 : 19, 72, 34);
             [b addSubview:num];
+            if (subs[i].length) {
+                NSMutableAttributedString *sub = [[NSMutableAttributedString alloc] initWithString:subs[i]];
+                [sub addAttribute:NSKernAttributeName value:@2.4 range:NSMakeRange(0, sub.length)];
+                UILabel *sl = CBGLabel(@"", [UIFont systemFontOfSize:9.5 weight:UIFontWeightSemibold], CBGTextSecondary(), NSTextAlignmentCenter);
+                sl.attributedText = sub;
+                sl.frame = CGRectMake(0, 45, 72, 13);
+                [b addSubview:sl];
+            }
             b.accessibilityLabel = keys[i];
             [b addTarget:self action:@selector(onDigit:) forControlEvents:UIControlEventTouchUpInside];
-            [self addSubview:b];
+            [_keypadContent addSubview:b];
             [_digitBtns addObject:b];
         }
         _backspaceBtn = [[CBGDiscButton alloc] initWithDiscSize:56 glyph:@"delete.left" caption:nil];
         [_backspaceBtn addTarget:self action:@selector(onBackspace) forControlEvents:UIControlEventTouchUpInside];
-        [self addSubview:_backspaceBtn];
+        [_keypadContent addSubview:_backspaceBtn];
         _videoBtn = [[CBGDiscButton alloc] initWithDiscSize:56 glyph:@"video.fill" caption:nil];
         [_videoBtn addTarget:self action:@selector(onVideo) forControlEvents:UIControlEventTouchUpInside];
-        [self addSubview:_videoBtn];
+        [_keypadContent addSubview:_videoBtn];
         _callBtn = [UIButton buttonWithType:UIButtonTypeCustom];
         UIImage *pill = CBGAssetImage(@"btn_end_pill_bg");
         [_callBtn setBackgroundImage:[pill imageWithTintColor:CBGAcceptGreen()] forState:UIControlStateNormal];
@@ -1090,7 +1259,69 @@ static UIImage *CBGGrayscale(UIImage *img) {
         [_callBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
         _callBtn.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
         [_callBtn addTarget:self action:@selector(onCall) forControlEvents:UIControlEventTouchUpInside];
-        [self addSubview:_callBtn];
+        [_keypadContent addSubview:_callBtn];
+        // ---- Noi dung danh sach (3 tab dung chung) ----
+        _listContent = [[UIView alloc] init];
+        _listContent.hidden = YES;
+        [self addSubview:_listContent];
+        _searchBox = [[UIView alloc] init];
+        _searchBox.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+        _searchBox.layer.cornerRadius = 18;
+        [_listContent addSubview:_searchBox];
+        UIImageView *mag = [[UIImageView alloc] initWithImage:CBGGlyph(@"magnifyingglass", 14, CBGTextSecondary())];
+        mag.contentMode = UIViewContentModeCenter;
+        mag.frame = CGRectMake(6, 0, 28, 36);
+        [_searchBox addSubview:mag];
+        _searchField = [[UITextField alloc] init];
+        _searchField.font = [UIFont systemFontOfSize:14];
+        _searchField.textColor = CBGTextPrimary();
+        _searchField.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Tìm kiếm" attributes:@{NSForegroundColorAttributeName: CBGTextSecondary()}];
+        _searchField.delegate = self;
+        _searchField.returnKeyType = UIReturnKeyDone;
+        _searchField.autocorrectionType = UITextAutocorrectionTypeNo;
+        [_searchField addTarget:self action:@selector(searchChanged) forControlEvents:UIControlEventEditingChanged];
+        [_searchBox addSubview:_searchField];
+        _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStylePlain];
+        _tableView.backgroundColor = [UIColor clearColor];
+        _tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+        _tableView.rowHeight = 64;
+        _tableView.dataSource = self;
+        _tableView.delegate = self;
+        _tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+        [_tableView registerClass:[CBGPanelCell class] forCellReuseIdentifier:@"cbgcell"];
+        [_listContent addSubview:_tableView];
+        _emptyLabel = CBGLabel(@"Đang tải…", [UIFont systemFontOfSize:14 weight:UIFontWeightMedium], CBGTextSecondary(), NSTextAlignmentCenter);
+        _emptyLabel.numberOfLines = 2;
+        [_listContent addSubview:_emptyLabel];
+        // ---- Thanh tab duoi ----
+        _tabBar = [[UIView alloc] init];
+        _tabBar.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+        _tabBar.layer.cornerRadius = 31;
+        _tabBar.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.35].CGColor;
+        _tabBar.layer.borderWidth = 1.2;
+        [self addSubview:_tabBar];
+        _tabHighlight = [[UIView alloc] init];
+        _tabHighlight.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.28];
+        _tabHighlight.layer.cornerRadius = 23;
+        [_tabBar addSubview:_tabHighlight];
+        _tabItems = [NSMutableArray array];
+        NSArray<NSString *> *glyphs = @[@"star.fill", @"clock.fill", @"person.fill", @"square.grid.3x3.fill"];
+        for (NSInteger i = 0; i < 4; i++) {
+            UIView *item = [[UIView alloc] init];
+            item.tag = 9000 + i;
+            UIImageView *gv = [[UIImageView alloc] initWithImage:CBGGlyph(glyphs[i], 19, [UIColor whiteColor])];
+            gv.contentMode = UIViewContentModeCenter;
+            gv.tag = 9100;
+            [item addSubview:gv];
+            UILabel *lb = CBGLabel(CBGPanelTitle(i), [UIFont systemFontOfSize:10 weight:UIFontWeightMedium], [UIColor whiteColor], NSTextAlignmentCenter);
+            lb.tag = 9200;
+            [item addSubview:lb];
+            UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onTabTap:)];
+            [item addGestureRecognizer:tap];
+            [_tabBar addSubview:item];
+            [_tabItems addObject:item];
+        }
+        [self refreshTabAppearanceAnimated:NO];
     }
     return self;
 }
@@ -1099,23 +1330,149 @@ static UIImage *CBGGrayscale(UIImage *img) {
     CGFloat w = self.bounds.size.width;
     CGFloat h = self.bounds.size.height;
     self.closeBtn.frame = CGRectMake(14, 14, 40, 40);
-    self.displayLabel.frame = CGRectMake(60, 22, w - 120, 44);
-    self.contactsBtn.frame = CGRectMake(40, 72, w - 80, 22);
+    self.titleLabel.frame = CGRectMake(60, 22, w - 120, 24);
+    CGFloat contentH = h - 84;
+    self.keypadContent.frame = CGRectMake(0, 0, w, contentH);
+    self.displayLabel.frame = CGRectMake(30, 58, w - 60, 44);
     CGFloat disc = 72;
     CGFloat gx = (w - disc * 3) / 4.0;
-    CGFloat startY = 112;
-    CGFloat rowH = 90;
+    CGFloat startY = 122;
+    CGFloat rowH = 88;
     for (NSUInteger i = 0; i < self.digitBtns.count; i++) {
         NSUInteger r = i / 3, c = i % 3;
-        CBGDiscButton *b = self.digitBtns[i];
-        b.frame = CGRectMake(gx + c * (disc + gx), startY + r * rowH, disc, disc);
-        UILabel *num = (UILabel *)[b viewWithTag:8000 + (NSInteger)i];
-        num.frame = CGRectMake(0, 12, disc, 50);
+        self.digitBtns[i].frame = CGRectMake(gx + c * (disc + gx), startY + r * rowH, disc, disc);
     }
-    CGFloat rowY = h - 56 - 16;
+    CGFloat rowY = 486;
     self.backspaceBtn.frame = CGRectMake(20, rowY, 56, 56);
     self.videoBtn.frame = CGRectMake(w - 20 - 56, rowY, 56, 56);
     self.callBtn.frame = CGRectMake((w - 176) / 2.0, rowY, 176, 56);
+    self.listContent.frame = CGRectMake(0, 0, w, contentH);
+    self.searchBox.frame = CGRectMake(16, 58, w - 32, 36);
+    self.searchField.frame = CGRectMake(36, 0, w - 32 - 44, 36);
+    self.tableView.frame = CGRectMake(0, 104, w, contentH - 108);
+    self.emptyLabel.frame = CGRectMake(30, 200, w - 60, 60);
+    self.tabBar.frame = CGRectMake(12, h - 74, w - 24, 62);
+    CGFloat slot = (w - 24) / 4.0;
+    for (NSUInteger i = 0; i < self.tabItems.count; i++) {
+        UIView *item = self.tabItems[i];
+        item.frame = CGRectMake(i * slot, 0, slot, 62);
+        [item viewWithTag:9100].frame = CGRectMake(0, 7, slot, 24);
+        [item viewWithTag:9200].frame = CGRectMake(0, 35, slot, 15);
+    }
+    [self positionHighlightAnimated:NO];
+}
+- (void)positionHighlightAnimated:(BOOL)animated {
+    CGFloat slot = (self.bounds.size.width - 24) / 4.0;
+    CGRect f = CGRectMake(self.currentTab * slot + 4.75, 8, slot - 9.5, 46);
+    if (animated) {
+        [UIView animateWithDuration:0.28 delay:0 usingSpringWithDamping:0.85 initialSpringVelocity:0.4 options:0 animations:^{ self.tabHighlight.frame = f; } completion:nil];
+    } else {
+        self.tabHighlight.frame = f;
+    }
+}
+- (void)refreshTabAppearanceAnimated:(BOOL)animated {
+    for (NSUInteger i = 0; i < self.tabItems.count; i++) {
+        BOOL on = ((NSInteger)i == self.currentTab);
+        UIImageView *gv = (UIImageView *)[self.tabItems[i] viewWithTag:9100];
+        UILabel *lb = (UILabel *)[self.tabItems[i] viewWithTag:9200];
+        NSArray<NSString *> *glyphs = @[@"star.fill", @"clock.fill", @"person.fill", @"square.grid.3x3.fill"];
+        gv.image = CBGGlyph(glyphs[i], 19, on ? [UIColor whiteColor] : [UIColor colorWithWhite:1.0 alpha:0.55]);
+        lb.textColor = on ? [UIColor whiteColor] : [UIColor colorWithWhite:1.0 alpha:0.55];
+        lb.font = [UIFont systemFontOfSize:10 weight:on ? UIFontWeightBold : UIFontWeightMedium];
+    }
+    [self positionHighlightAnimated:animated];
+}
+- (void)selectTab:(NSInteger)tab {
+    if (tab < 0 || tab > 3) return;
+    BOOL changed = (tab != self.currentTab);
+    self.currentTab = tab;
+    self.titleLabel.text = CBGPanelTitle(tab);
+    self.keypadContent.hidden = (tab != 3);
+    self.listContent.hidden = (tab == 3);
+    if (tab != 3) [self refilter];
+    [self refreshTabAppearanceAnimated:changed];
+    [self.delegate panelDidSwitchTab:tab];
+}
+- (void)onTabTap:(UITapGestureRecognizer *)g {
+    NSInteger tab = g.view.tag - 9000;
+    if (tab == self.currentTab) return;
+    [self.searchField resignFirstResponder];
+    [self selectTab:tab];
+}
+- (NSArray<CBGListItem *> *)itemsForCurrentTab {
+    if (self.currentTab == 0) return self.itemsFav;
+    if (self.currentTab == 1) return self.itemsRec;
+    if (self.currentTab == 2) return self.itemsCon;
+    return nil;
+}
+- (void)setItems:(NSArray<CBGListItem *> *)items forTab:(NSInteger)tab {
+    if (tab == 0) self.itemsFav = items;
+    else if (tab == 1) self.itemsRec = items;
+    else if (tab == 2) self.itemsCon = items;
+    if (tab == self.currentTab) [self refilter];
+}
+- (void)refilter {
+    NSArray<CBGListItem *> *all = [self itemsForCurrentTab];
+    NSString *q = [self.searchField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if (!all) {
+        self.shownItems = @[];
+        self.emptyLabel.text = @"Đang tải…";
+    } else if (!q.length) {
+        self.shownItems = all;
+    } else {
+        NSMutableArray<CBGListItem *> *out = [NSMutableArray array];
+        for (CBGListItem *it in all) {
+            if ([it.name rangeOfString:q options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].location != NSNotFound ||
+                [it.number rangeOfString:q options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                [out addObject:it];
+            }
+        }
+        self.shownItems = out;
+    }
+    if (all && !self.shownItems.count) {
+        self.emptyLabel.text = q.length ? @"Không tìm thấy kết quả nào"
+            : (self.currentTab == 0 ? @"Chưa đọc được mục ưa thích nào\n(xem log [DATA] trong Cài đặt)"
+            : (self.currentTab == 1 ? @"Chưa có cuộc gọi gần đây nào" : @"Chưa có liên hệ nào"));
+    }
+    self.emptyLabel.hidden = self.shownItems.count > 0;
+    [self.tableView reloadData];
+}
+- (void)searchChanged { [self refilter]; }
+- (BOOL)textFieldShouldBeginEditing:(UITextField *)textField {
+    // Cua so noi cua SpringBoard phai la key window thi ban phim moi hien
+    if (self.window && !self.window.isKeyWindow) {
+        [self.window makeKeyWindow];
+        CBGLog(@"Bang goi: da dua cua so noi thanh key window de hien ban phim tim kiem");
+    }
+    return YES;
+}
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    [textField resignFirstResponder];
+    return YES;
+}
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return (NSInteger)self.shownItems.count;
+}
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    CBGPanelCell *cell = [tableView dequeueReusableCellWithIdentifier:@"cbgcell" forIndexPath:indexPath];
+    CBGListItem *it = self.shownItems[(NSUInteger)indexPath.row];
+    if (it.avatar) {
+        cell.avatarView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.18];
+        [cell.avatarView setAvatar:it.avatar initials:it.initials gray:NO];
+    } else {
+        cell.avatarView.backgroundColor = [UIColor colorWithHue:it.hue saturation:0.55 brightness:0.72 alpha:1.0];
+        [cell.avatarView setAvatar:nil initials:it.initials gray:NO];
+    }
+    cell.nameLabel.text = it.name;
+    cell.nameLabel.textColor = it.missed ? CBGEndRed() : CBGTextPrimary();
+    cell.subLabel.text = it.subText;
+    __weak typeof(self) ws = self;
+    cell.onCall = ^{ [ws.delegate panelCallNumber:it.number]; };
+    return cell;
+}
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    CBGListItem *it = self.shownItems[(NSUInteger)indexPath.row];
+    [self.delegate panelCallNumber:it.number];
 }
 - (void)updateNumber:(NSString *)number {
     self.displayLabel.text = number.length ? number : @"Nhập số";
@@ -1128,8 +1485,10 @@ static UIImage *CBGGrayscale(UIImage *img) {
 - (void)onBackspace { [self.delegate bubbleDialBackspace]; }
 - (void)onCall { [self.delegate bubbleDialCall]; }
 - (void)onVideo { [self.delegate bubbleDialVideoCall]; }
-- (void)onClose { [self.delegate bubbleDialClose]; }
-- (void)onContacts { [self.delegate bubbleDialContacts]; }
+- (void)onClose {
+    [self.searchField resignFirstResponder];
+    [self.delegate bubbleDialClose];
+}
 @end
 
 // ===== Panel "Goi qua <app>" 342x520 (hien khi cham nut khoi dong luc dang o trong app chat) =====

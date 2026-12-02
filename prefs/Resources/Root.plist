@@ -49,7 +49,7 @@
 			<string>openMethod</string>
 			<key>label</key>
 			<string>Cách mở bảng gọi</string>
-			<key>titles</key>
+			<key>validTitles</key>
 			<array>
 				<string>Chỉ nút nổi nhỏ</string>
 				<string>Chỉ chạm góc trái thanh trạng thái</string>
@@ -61,6 +61,18 @@
 				<integer>1</integer>
 				<integer>2</integer>
 			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>hideStockUI</string>
+			<key>label</key>
+			<string>Ẩn hẳn màn hình gọi mặc định khi bong bóng đang hiện cuộc gọi (tắt công tắc này nếu muốn dùng song song như cũ)</string>
 		</dict>
 		<dict>
 			<key>cell</key>
@@ -115,7 +127,7 @@
 			<string>minimizeStyle</string>
 			<key>label</key>
 			<string>Kiểu khi thu nhỏ</string>
-			<key>titles</key>
+			<key>validTitles</key>
 			<array>
 				<string>Đầu tròn + pill giờ</string>
 				<string>Chỉ đầu tròn</string>
@@ -200,7 +212,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>CallBubble Glass 1.2.6 — com.anhdang.callbubbleglass. Áp dụng cho SIM, FaceTime và app qua CallKit (Messenger, Zalo, WhatsApp...). Sau khi cài bản mới: respring rồi gọi thử trước khi đánh giá.</string>
+			<string>CallBubble Glass 1.3.1 — com.anhdang.callbubbleglass. Áp dụng cho SIM, FaceTime và app qua CallKit (Messenger, Zalo, WhatsApp...). Sau khi cài bản mới: respring rồi gọi thử trước khi đánh giá.</string>
 		</dict>
 	</array>
 	<key>title</key>

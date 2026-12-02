@@ -8,6 +8,7 @@
 #import "src/CBGCommon.h"
 #import "src/CBGManager.h"
 #import "src/CBGInApp.h"
+#import "src/CBGStock.h"
 
 // SpringBoard khong co header trong SDK Theos — hook nay khong dung self theo kieu cu the
 // nen chi can forward declaration do Logos tu sinh; than hook chi goi manager.
@@ -31,6 +32,8 @@
             %init;
         } else if ([bid isEqualToString:@"com.facebook.Messenger"] || [bid isEqualToString:@"vn.com.vng.zingalo"]) {
             CBGInAppStart();
+        } else if ([bid isEqualToString:@"com.apple.InCallService"]) {
+            CBGInCallServiceStart();
         }
     }
 }

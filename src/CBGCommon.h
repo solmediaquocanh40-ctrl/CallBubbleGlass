@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.6 — khai bao dung chung (prefs, log, duong dan asset)
+// CallBubble Glass 1.3.1 — khai bao dung chung (prefs, log, duong dan asset)
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
@@ -15,6 +15,7 @@ extern NSString *const CBGCallNotification;         // Darwin notification: Spri
 // - call: SpringBoard ra lenh goi {userId, video, nonce, ts}
 NSString *CBGStateFilePath(void);
 NSString *CBGCallFilePath(void);
+NSString *CBGUIStateFilePath(void); // trang thai UI cho agent InCallService: {callActive, ts} — tu het han neu SpringBoard chet
 
 extern NSString *const CBGKeyEnabled;        // BOOL, mac dinh YES
 extern NSString *const CBGKeyTransparency;   // NSNumber 0..100, mac dinh 70
@@ -25,6 +26,7 @@ extern NSString *const CBGKeyDetailedLog;    // BOOL, mac dinh YES
 extern NSString *const CBGKeyLauncher;       // BOOL, mac dinh YES (nut khoi dong khi chua co cuoc goi)
 extern NSString *const CBGKeyOpenMethod;     // NSNumber: 0 = chi nut noi, 1 = chi cham goc trai thanh trang thai, 2 = ca hai (mac dinh 2)
 extern NSString *const CBGKeyLauncherHidden; // BOOL, mac dinh NO (anh da keo nut khoi dong vao dau X de an)
+extern NSString *const CBGKeyHideStockUI;    // BOOL, mac dinh YES (an han man hinh goi mac dinh khi bong bong dang hien cuoc goi)
 
 // Doc prefs: gia tri duoc CACHE trong RAM, chi nap lai khi goi CBGPrefsInvalidateCache
 // (khoi dong + thong bao prefs thay doi) — tranh CFPreferencesAppSynchronize lien tuc tren main thread
@@ -38,6 +40,7 @@ BOOL CBGPrefDetailedLog(void);
 BOOL CBGPrefLauncher(void);
 NSInteger CBGPrefOpenMethod(void);
 BOOL CBGPrefLauncherHidden(void);
+BOOL CBGPrefHideStockUI(void);
 void CBGSetPrefBool(NSString *key, BOOL value); // ghi pref + cap nhat cache ngay
 
 // Vi tri da nho theo trang thai (luu dang "fracX,fracY" 0..1)
