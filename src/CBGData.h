@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.3 — lop du lieu cho bang goi 4 muc (Ua thich / Gan day / Danh ba)
+// CallBubble Glass 1.3.6 — lop du lieu cho bang goi 4 muc (Ua thich / Gan day / Danh ba)
 // Moi loader chay o hang doi nen, tra ket qua qua block (block duoc goi o hang doi nen —
 // nguoi nhan tu dispatch ve main). "note" la dong mo ta nguon/ket qua de ghi log doi chieu.
 #import <Foundation/Foundation.h>

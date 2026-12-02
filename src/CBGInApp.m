@@ -8,6 +8,7 @@
 #import "CBGInApp.h"
 #import "CBGCommon.h"
 #import <UIKit/UIKit.h>
+#import <CallKit/CallKit.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 #import <string.h>
@@ -346,6 +347,10 @@ static void CBGExecuteCallRequest(void) {
                 CBGLog(@"[InApp-Zalo] lenh goi: nonce trung (da chay) -> bo qua");
                 return;
             }
+            if (!CBGAppEnabled(gHostBundleID)) {
+                CBGLog(@"[InApp-Zalo] lenh goi: Zalo dang TAT trong Cai dat > Ung dung ap dung -> HUY");
+                return;
+            }
             // An toan: chi goi khi van dang o trong dung cuoc chat do
             if (![uid isEqualToString:gCurrentChatID]) {
                 CBGLog(@"[InApp-Zalo] lenh goi: id khong khop nguoi dang chat (%@ vs %@) -> HUY (an toan)",
@@ -380,6 +385,126 @@ static void CBGExecuteCallRequest(void) {
 
 static void CBGCallCallback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
     CBGExecuteCallRequest();
+}
+
+#pragma mark - Che giao dien goi mac dinh cua app (1.3.6)
+
+// Ly do: agent InCallService chi che duoc man hinh goi HE THONG (SIM). Man hinh goi cua
+// Messenger/Zalo nam trong chinh app — phai che ngay trong app nay: khi dang co cuoc goi,
+// tim VC duoc PRESENT co ten ung vien goi (call/rtc/voip) va tat alpha cua view cua no.
+// Bong bong o SpringBoard la be mat dieu khien duy nhat; bam Video/avatar o bong bong thi
+// SpringBoard gui thong bao showappui -> hien lai ngay + tam dung che 20 giay.
+static UIView *gHiddenCallView;
+static CGFloat gHiddenOrigAlpha = 1.0;
+static NSDate *gSuppressSuspendUntil;
+static BOOL gAppCallActive;
+static BOOL gNoCandidateLogged;
+
+@interface CBGAppUICallObserver : NSObject <CXCallObserverDelegate>
+@end
+@implementation CBGAppUICallObserver
+- (void)callObserverDidChange:(CXCallObserver *)callObserver {
+    BOOL active = NO;
+    for (CXCall *c in callObserver.calls) if (!c.hasEnded) active = YES;
+    if (active != gAppCallActive) {
+        gAppCallActive = active;
+        gNoCandidateLogged = NO;
+        CBGLog(@"[APP-UI] trang thai cuoc goi (nhin tu trong app): %@", active ? @"DANG CO" : @"KHONG CO");
+    }
+}
+@end
+static CXCallObserver *gAppUICallObserver;
+static CBGAppUICallObserver *gAppUICallObserverDelegateKeeper;
+
+static UIWindow *CBGAppKeyWindow(void) {
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        UIWindowScene *ws = (UIWindowScene *)scene;
+        for (UIWindow *w in ws.windows) if (w.isKeyWindow) return w;
+        if (ws.windows.count) return ws.windows.firstObject;
+    }
+    return nil;
+}
+
+static void CBGRestoreAppCallUI(NSString *why) {
+    if (!gHiddenCallView) return;
+    UIView *v = gHiddenCallView;
+    gHiddenCallView = nil;
+    if (v.window) {
+        v.alpha = gHiddenOrigAlpha;
+        CBGLog(@"[APP-UI] hien lai giao dien goi cua app (%@)", why);
+    } else {
+        CBGLog(@"[APP-UI] view goi da bien mat khoi cay — bo trang thai che (%@)", why);
+    }
+}
+
+static NSDate *gGateCheckedAt;
+static BOOL gGateEnabled = YES;
+static void CBGSuppressTick(void) {
+    // Danh sach chon app (1.3.6): app nay bi TAT trong Cai dat thi agent khong che gi ca.
+    // Doc lai toi da 5 giay/lan (invalidate cache) de bat thay doi gan nhu ngay.
+    if (!gGateCheckedAt || [[NSDate date] timeIntervalSinceDate:gGateCheckedAt] > 5.0) {
+        gGateCheckedAt = [NSDate date];
+        CBGPrefsInvalidateCache();
+        BOOL en = CBGAppEnabled(gHostBundleID);
+        if (en != gGateEnabled) {
+            gGateEnabled = en;
+            CBGLog(@"[APP-UI] Cai dat > Ung dung ap dung: %@ = %@", gHostBundleID, en ? @"BAT" : @"TAT");
+        }
+    }
+    if (!gGateEnabled) { CBGRestoreAppCallUI(@"ung dung dang TAT trong Cai dat"); return; }
+    if (gSuppressSuspendUntil && [[NSDate date] compare:gSuppressSuspendUntil] == NSOrderedAscending) {
+        CBGRestoreAppCallUI(@"tam dung — nguoi dung dang xem app");
+        return;
+    }
+    if (!gAppCallActive) { CBGRestoreAppCallUI(@"het cuoc goi"); return; }
+    if (gHiddenCallView) {
+        if (!gHiddenCallView.window) gHiddenCallView = nil; // view chet giua chung — tim lai o tick sau
+        else return;
+    }
+    UIWindow *win = CBGAppKeyWindow();
+    UIViewController *vc = win.rootViewController;
+    NSMutableArray<NSString *> *seen = [NSMutableArray array];
+    UIViewController *topCandidate = nil;
+    while (vc.presentedViewController) {
+        vc = vc.presentedViewController;
+        NSString *cn = NSStringFromClass([vc class]);
+        [seen addObject:cn];
+        if (CBGNameIsCallCandidate(cn)) topCandidate = vc;
+    }
+    if (topCandidate && topCandidate.view && topCandidate.view.superview) {
+        gHiddenCallView = topCandidate.view;
+        gHiddenOrigAlpha = topCandidate.view.alpha;
+        topCandidate.view.alpha = 0.0;
+        CBGLog(@"[APP-UI] CHE giao dien goi cua app: %@ (chuoi present: %@)",
+               NSStringFromClass([topCandidate class]), [seen componentsJoinedByString:@" > "]);
+    } else if (!gNoCandidateLogged) {
+        gNoCandidateLogged = YES;
+        CBGLog(@"[APP-UI] dang co cuoc goi nhung chua thay VC goi duoc present (present: %@) — chua che gi ca",
+               seen.count ? [seen componentsJoinedByString:@" > "] : @"(khong co)");
+    }
+}
+
+static void CBGShowAppUICallback(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        gSuppressSuspendUntil = [[NSDate date] dateByAddingTimeInterval:20.0];
+        CBGRestoreAppCallUI(@"nguoi dung bam mo app tu bong bong");
+        CBGLog(@"[APP-UI] tam dung che 20 giay (mo app xem video/dieu khien)");
+    });
+}
+
+static void CBGStartAppUISuppression(void) {
+    gAppUICallObserverDelegateKeeper = [[CBGAppUICallObserver alloc] init];
+    gAppUICallObserver = [[CXCallObserver alloc] init];
+    gAppUICallObserver.delegate = gAppUICallObserverDelegateKeeper;
+    BOOL active = NO;
+    for (CXCall *c in gAppUICallObserver.calls) if (!c.hasEnded) active = YES;
+    gAppCallActive = active;
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, CBGShowAppUICallback,
+                                    CFSTR("com.anhdang.callbubbleglass/showappui"), NULL,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+    [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer *t) { CBGSuppressTick(); }];
+    CBGLog(@"[APP-UI] che giao dien goi cua app: SAN SANG (dang co cuoc goi: %@)", active ? @"CO" : @"KHONG");
 }
 
 #pragma mark - Kich hoat do + khoi dong
@@ -422,5 +547,6 @@ void CBGInAppStart(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             CBGRunProbe(@"tu do 1 lan luc mo app");
         });
+        dispatch_async(dispatch_get_main_queue(), ^{ CBGStartAppUISuppression(); });
     });
 }

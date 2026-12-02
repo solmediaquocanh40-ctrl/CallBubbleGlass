@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.3 — prefs + log + asset (CBGCommon)
+// CallBubble Glass 1.3.6 — prefs + log + asset (CBGCommon)
 #import "CBGCommon.h"
 #import <UIKit/UIKit.h>
 #include <fcntl.h>
@@ -24,12 +24,18 @@ NSString *const CBGKeyLauncher = @"launcher";
 NSString *const CBGKeyOpenMethod = @"openMethod";
 NSString *const CBGKeyLauncherHidden = @"launcherHidden";
 NSString *const CBGKeyHideStockUI = @"hideStockUI";
+NSString *const CBGKeyAppSystem = @"appSystem";
+NSString *const CBGKeyAppMessenger = @"appMessenger";
+NSString *const CBGKeyAppZalo = @"appZalo";
+NSString *const CBGKeyAppWhatsApp = @"appWhatsApp";
+NSString *const CBGKeyAppTelegram = @"appTelegram";
 
 static NSDictionary *gPrefsCache;
 static void CBGLoadPrefsCache(void) {
     NSMutableDictionary *d = [NSMutableDictionary dictionary];
     for (NSString *k in @[CBGKeyEnabled, CBGKeyTransparency, CBGKeyMinimizeStyle, CBGKeyAutoCollapse,
-                          CBGKeyIntegrationSlot, CBGKeyDetailedLog, CBGKeyLauncher, CBGKeyOpenMethod, CBGKeyLauncherHidden, CBGKeyHideStockUI]) {
+                          CBGKeyIntegrationSlot, CBGKeyDetailedLog, CBGKeyLauncher, CBGKeyOpenMethod, CBGKeyLauncherHidden, CBGKeyHideStockUI,
+                          CBGKeyAppSystem, CBGKeyAppMessenger, CBGKeyAppZalo, CBGKeyAppWhatsApp, CBGKeyAppTelegram]) {
         id v = CFBridgingRelease(CFPreferencesCopyAppValue((__bridge CFStringRef)k, (__bridge CFStringRef)CBGPrefsDomain));
         if (v) d[k] = v;
     }
@@ -52,6 +58,21 @@ BOOL CBGPrefAutoCollapse(void) { return CBGPrefBool(CBGKeyAutoCollapse, YES); }
 BOOL CBGPrefIntegrationSlot(void) { return CBGPrefBool(CBGKeyIntegrationSlot, NO); }
 BOOL CBGPrefDetailedLog(void) { return CBGPrefBool(CBGKeyDetailedLog, YES); }
 BOOL CBGPrefLauncher(void) { return CBGPrefBool(CBGKeyLauncher, YES); }
+// Danh sach chon app (1.3.6): moi nguon cuoc goi mot khoa rieng, mac dinh BAT tat ca.
+// Nguon khong nhan dien duoc -> coi nhu BAT (khong chan nham cuoc goi la).
+BOOL CBGAppEnabled(NSString *bundleID) {
+    if (!bundleID.length) return YES;
+    NSString *key = nil;
+    if ([bundleID isEqualToString:@"com.facebook.Messenger"]) key = CBGKeyAppMessenger;
+    else if ([bundleID isEqualToString:@"vn.com.vng.zingalo"]) key = CBGKeyAppZalo;
+    else if ([bundleID isEqualToString:@"net.whatsapp.WhatsApp"]) key = CBGKeyAppWhatsApp;
+    else if ([bundleID isEqualToString:@"ph.telegra.Telegraph"]) key = CBGKeyAppTelegram;
+    else if ([bundleID.lowercaseString containsString:@"telephony"] ||
+             [bundleID isEqualToString:@"com.apple.mobilephone"] ||
+             [bundleID isEqualToString:@"com.apple.InCallService"]) key = CBGKeyAppSystem;
+    if (!key) return YES;
+    return CBGPrefBool(key, YES);
+}
 NSInteger CBGPrefOpenMethod(void) {
     id v = CBGPref(CBGKeyOpenMethod);
     NSInteger s = v ? [v integerValue] : 2;
@@ -154,7 +175,7 @@ void CBGLogD(NSString *format, ...) {
 
 void CBGLogSessionHeader(void) {
     UIDevice *d = [UIDevice currentDevice];
-    CBGLog(@"=== CallBubble Glass 1.3.3 | iOS %@ | %@ | bat log chi tiet: %@ ===",
+    CBGLog(@"=== CallBubble Glass 1.3.6 | iOS %@ | %@ | bat log chi tiet: %@ ===",
            d.systemVersion, d.model, CBGPrefDetailedLog() ? @"CO" : @"KHONG");
 }
 

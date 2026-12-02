@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.3 — view bong bong.
+// CallBubble Glass 1.3.6 — view bong bong.
 // Nguyen tac: chi dung asset PNG lam tam kinh + 1 lop blur runtime duy nhat (khong long blur),
 // noi dung la phan tu rieng neo bang frame tinh lai trong layoutSubviews (khong khoa khung luc khoi tao).
 #import "CBGViews.h"
@@ -560,6 +560,9 @@ static BOOL gCBGMotionLogged = NO;
 @property (nonatomic, strong) UILabel *timerLabel;
 @property (nonatomic, strong) UIImageView *waveView;
 @property (nonatomic, strong) UIView *holdStrip;
+@property (nonatomic, strong) CAGradientLayer *holdGradient;
+@property (nonatomic, strong) UIView *holdBar1;
+@property (nonatomic, strong) UIView *holdBar2;
 @property (nonatomic, strong) UILabel *holdLabel;
 @property (nonatomic, strong) CBGDiscButton *muteBtn;
 @property (nonatomic, strong) CBGDiscButton *speakerBtn;
@@ -596,12 +599,33 @@ static BOOL gCBGMotionLogged = NO;
         [self addSubview:_waveView];
         [self startWavePulse:_waveView];
 
+        // 1.3.6: dai giu may gon lai thanh vien thuoc cam giua the (188x26): gradient cam,
+        // 2 vach pause nau dam ben trai, chu gian cach nhe + nhip mo nhe khi dang giu.
         _holdStrip = [[UIView alloc] init];
-        _holdStrip.backgroundColor = [CBGHex(0xFF9F0A) colorWithAlphaComponent:0.85];
-        _holdStrip.layer.cornerRadius = 10;
+        _holdStrip.layer.cornerRadius = 12;
+        _holdStrip.layer.borderWidth = 1.0;
+        _holdStrip.layer.borderColor = [[UIColor whiteColor] colorWithAlphaComponent:0.35].CGColor;
+        _holdStrip.clipsToBounds = YES;
         _holdStrip.hidden = YES;
+        _holdGradient = [CAGradientLayer layer];
+        _holdGradient.colors = @[(__bridge id)CBGHex(0xFFB340).CGColor, (__bridge id)CBGHex(0xFF9F0A).CGColor];
+        _holdGradient.startPoint = CGPointMake(0.5, 0);
+        _holdGradient.endPoint = CGPointMake(0.5, 1);
+        [_holdStrip.layer insertSublayer:_holdGradient atIndex:0];
         [self addSubview:_holdStrip];
-        _holdLabel = CBGLabel(@"ĐANG GIỮ MÁY", [UIFont systemFontOfSize:12 weight:UIFontWeightBold], [UIColor blackColor], NSTextAlignmentCenter);
+        _holdBar1 = [[UIView alloc] init];
+        _holdBar1.backgroundColor = CBGHex(0x3A2703);
+        _holdBar1.layer.cornerRadius = 2;
+        [_holdStrip addSubview:_holdBar1];
+        _holdBar2 = [[UIView alloc] init];
+        _holdBar2.backgroundColor = CBGHex(0x3A2703);
+        _holdBar2.layer.cornerRadius = 2;
+        [_holdStrip addSubview:_holdBar2];
+        _holdLabel = CBGLabel(@"", [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold], CBGHex(0x3A2703), NSTextAlignmentCenter);
+        _holdLabel.attributedText = [[NSAttributedString alloc] initWithString:@"ĐANG GIỮ MÁY"
+            attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold],
+                         NSForegroundColorAttributeName: CBGHex(0x3A2703),
+                         NSKernAttributeName: @1.2}];
         [_holdStrip addSubview:_holdLabel];
 
         _muteBtn = [self discGlyph:@"mic.fill" caption:@"Tắt tiếng" action:@selector(onMute)];
@@ -621,12 +645,10 @@ static BOOL gCBGMotionLogged = NO;
         [_minBtn setImage:CBGGlyph(@"chevron.down", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
         [_minBtn addTarget:self action:@selector(onMinimize) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_minBtn];
+        // 1.3.6: Ket thuc = dia tron do dung icon btn_decline (anh duyet mau preview-18) —
+        // bo thanh dai + chu, dong bo voi nut tu choi o bong bong goi den.
         _endBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-        [_endBtn setBackgroundImage:CBGAssetImage(@"btn_end_pill_bg") forState:UIControlStateNormal];
-        [_endBtn setImage:CBGGlyph(@"phone.down.fill", 22, [UIColor whiteColor]) forState:UIControlStateNormal];
-        [_endBtn setTitle:@"  Kết thúc" forState:UIControlStateNormal];
-        [_endBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-        _endBtn.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+        [_endBtn setImage:CBGAssetImage(@"btn_decline") forState:UIControlStateNormal];
         [_endBtn addTarget:self action:@selector(onEnd) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_endBtn];
     }
@@ -649,12 +671,20 @@ static BOOL gCBGMotionLogged = NO;
     CGFloat h = self.bounds.size.height;
     UIView *drag = [self viewWithTag:9001];
     drag.frame = CGRectMake((w - 44) / 2.0, 10, 44, 5);
-    self.avatarView.frame = CGRectMake((w - 88) / 2.0, 30, 88, 88);
-    self.nameLabel.frame = CGRectMake(20, 128, w - 40, 32);
-    self.timerLabel.frame = CGRectMake(20, 162, w - 40, 26);
-    self.waveView.frame = CGRectMake((w - 93) / 2.0, 192, 93, 28);
-    self.holdStrip.frame = CGRectMake(24, 226, w - 48, 24);
-    self.holdLabel.frame = self.holdStrip.bounds;
+    // 1.3.6: vien giu may nam tren CUNG cua the (anh duyet mau preview-18); khi dang giu,
+    // ca khoi avatar/ten/gio/song lui xuong 24pt de vien khong che, khong can bat cu phan nao,
+    // tay keo o giua tren cung tam an di (vien cam chiem dung cho do).
+    CGFloat topOff = self.holdStrip.hidden ? 0 : 24;
+    drag.alpha = self.holdStrip.hidden ? 1.0 : 0.0;
+    self.avatarView.frame = CGRectMake((w - 88) / 2.0, 30 + topOff, 88, 88);
+    self.nameLabel.frame = CGRectMake(20, 128 + topOff, w - 40, 32);
+    self.timerLabel.frame = CGRectMake(20, 162 + topOff, w - 40, 26);
+    self.waveView.frame = CGRectMake((w - 93) / 2.0, 192 + topOff, 93, 28);
+    self.holdStrip.frame = CGRectMake((w - 168) / 2.0, 14, 168, 24);
+    self.holdGradient.frame = self.holdStrip.bounds;
+    self.holdBar1.frame = CGRectMake(15, 6, 4, 12);
+    self.holdBar2.frame = CGRectMake(22, 6, 4, 12);
+    self.holdLabel.frame = CGRectMake(12, 0, 156, 24);
     // Luoi dong: chi xep cac dia dang HIEN, hang toi da 3 dia, hang thieu thi can giua (khong de o trong)
     NSMutableArray *visible = [NSMutableArray array];
     for (CBGDiscButton *b in @[self.muteBtn, self.speakerBtn, self.keypadBtn, self.videoBtn, self.addBtn, self.holdBtn]) {
@@ -670,7 +700,7 @@ static BOOL gCBGMotionLogged = NO;
         ((UIView *)visible[i]).frame = CGRectMake(x0 + col * (64 + 22), rowY[row], 64, 82);
     }
     self.minBtn.frame = CGRectMake(20, h - 48 - 18, 48, 48);
-    self.endBtn.frame = CGRectMake(w - 20 - 220, h - 56 - 14, 220, 56);
+    self.endBtn.frame = CGRectMake((w - 64) / 2.0, h - 64 - 16, 64, 64);
     if (self.showIntegrationSlot) {
         self.integrationBtn.frame = CGRectMake(20 + 48 + 10, h - 48 - 18, 48, 66);
     }
@@ -680,6 +710,16 @@ static BOOL gCBGMotionLogged = NO;
     self.nameLabel.text = state.name;
     self.timerLabel.text = state.onHold ? [NSString stringWithFormat:@"%@ · đang giữ", state.timerText] : state.timerText;
     self.holdStrip.hidden = !state.onHold;
+    if (state.onHold) {
+        if (![self.holdStrip.layer animationForKey:@"cbgHoldPulse"]) {
+            CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"opacity"];
+            pulse.fromValue = @1.0; pulse.toValue = @0.72;
+            pulse.duration = 1.1; pulse.autoreverses = YES; pulse.repeatCount = HUGE_VALF;
+            [self.holdStrip.layer addAnimation:pulse forKey:@"cbgHoldPulse"];
+        }
+    } else {
+        [self.holdStrip.layer removeAnimationForKey:@"cbgHoldPulse"];
+    }
     self.muteBtn.glyphName = state.muted ? @"mic.slash.fill" : @"mic.fill";
     self.muteBtn.selected = state.muted;
     self.speakerBtn.glyphName = state.speakerOn ? @"speaker.wave.3.fill" : @"speaker.fill";
@@ -757,8 +797,7 @@ static BOOL gCBGMotionLogged = NO;
         [_backBtn addTarget:self action:@selector(onBack) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_backBtn];
         _endBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-        [_endBtn setBackgroundImage:CBGAssetImage(@"btn_end_pill_bg") forState:UIControlStateNormal];
-        [_endBtn setImage:CBGGlyph(@"phone.down.fill", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
+        [_endBtn setImage:CBGAssetImage(@"btn_decline") forState:UIControlStateNormal];
         [_endBtn addTarget:self action:@selector(onEnd) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_endBtn];
     }
@@ -779,7 +818,7 @@ static BOOL gCBGMotionLogged = NO;
         b.frame = CGRectMake(gx + c * (disc + gx), startY + r * rowH, disc, disc);
     }
     self.backBtn.frame = CGRectMake(20, h - 56 - 16, 56, 56);
-    self.endBtn.frame = CGRectMake(w - 20 - 200, h - 56 - 16, 200, 56);
+    self.endBtn.frame = CGRectMake((w - 64) / 2.0, h - 64 - 16, 64, 64);
 }
 - (void)onDigit:(CBGDiscButton *)sender {
     NSString *d = sender.accessibilityLabel ?: @"";

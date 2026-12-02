@@ -26,6 +26,74 @@
 		</dict>
 		<dict>
 			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Ứng dụng áp dụng</string>
+			<key>footerText</key>
+			<string>Tắt ứng dụng nào thì bong bóng không tiếp quản cuộc gọi của ứng dụng đó — màn hình gọi gốc của nó hiện lại như bình thường. WhatsApp/Telegram hiện mới áp dụng được bong bóng (chưa có agent trong app nên chưa che được màn hình gọi bên trong app).</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>appSystem</string>
+			<key>label</key>
+			<string>Điện thoại (SIM / FaceTime)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>appMessenger</string>
+			<key>label</key>
+			<string>Messenger</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>appZalo</string>
+			<key>label</key>
+			<string>Zalo</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>appWhatsApp</string>
+			<key>label</key>
+			<string>WhatsApp</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>appTelegram</string>
+			<key>label</key>
+			<string>Telegram</string>
+		</dict>
+		<dict>
+			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>default</key>
 			<true/>
@@ -212,7 +280,7 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
-			<string>CallBubble Glass 1.3.3 — com.anhdang.callbubbleglass. Áp dụng cho SIM, FaceTime và app qua CallKit (Messenger, Zalo, WhatsApp...). Sau khi cài bản mới: respring rồi gọi thử trước khi đánh giá.</string>
+			<string>CallBubble Glass 1.3.6 — com.anhdang.callbubbleglass. Áp dụng cho SIM, FaceTime và app qua CallKit (Messenger, Zalo, WhatsApp...). Sau khi cài bản mới: respring rồi gọi thử trước khi đánh giá.</string>
 		</dict>
 	</array>
 	<key>title</key>

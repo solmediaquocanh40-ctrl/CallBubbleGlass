@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.3 — khai bao dung chung (prefs, log, duong dan asset)
+// CallBubble Glass 1.3.6 — khai bao dung chung (prefs, log, duong dan asset)
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
@@ -27,6 +27,12 @@ extern NSString *const CBGKeyLauncher;       // BOOL, mac dinh YES (nut khoi don
 extern NSString *const CBGKeyOpenMethod;     // NSNumber: 0 = chi nut noi, 1 = chi cham goc trai thanh trang thai, 2 = ca hai (mac dinh 2)
 extern NSString *const CBGKeyLauncherHidden; // BOOL, mac dinh NO (anh da keo nut khoi dong vao dau X de an)
 extern NSString *const CBGKeyHideStockUI;    // BOOL, mac dinh YES (an han man hinh goi mac dinh khi bong bong dang hien cuoc goi)
+extern NSString *const CBGKeyAppSystem;      // BOOL, mac dinh YES (ap dung bong bong cho cuoc goi SIM/FaceTime he thong)
+extern NSString *const CBGKeyAppMessenger;   // BOOL, mac dinh YES
+extern NSString *const CBGKeyAppZalo;        // BOOL, mac dinh YES
+extern NSString *const CBGKeyAppWhatsApp;    // BOOL, mac dinh YES
+extern NSString *const CBGKeyAppTelegram;    // BOOL, mac dinh YES
+BOOL CBGAppEnabled(NSString *bundleID);      // nguon cuoc goi nay co duoc ap dung bong bong khong (khong ro nguon -> YES)
 
 // Doc prefs: gia tri duoc CACHE trong RAM, chi nap lai khi goi CBGPrefsInvalidateCache
 // (khoi dong + thong bao prefs thay doi) — tranh CFPreferencesAppSynchronize lien tuc tren main thread

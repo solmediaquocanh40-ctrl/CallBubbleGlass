@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.3 — CBGManager.
+// CallBubble Glass 1.3.6 — CBGManager.
 // Co che: CXCallObserver (CallKit) nghe moi cuoc goi; nguon + kha nang doc bang cach do
 // TUCall o runtime (co du phong + ghi log day du) vi CallKit cong khai khong cho 2 thong tin nay.
 #import "CBGManager.h"
@@ -58,6 +58,7 @@ typedef NS_ENUM(NSInteger, CBGLvl) {
 @property (nonatomic, copy) NSString *primaryUUID;
 @property (nonatomic, copy) NSString *secondUUID;
 @property (nonatomic, copy) NSString *sourceBundleID;
+@property (nonatomic, copy) NSString *gatedLoggedUUID;
 @property (nonatomic, copy) NSString *currentHandle;
 @property (nonatomic, strong) NSDate *connectedDate;
 @property (nonatomic, assign) BOOL mutedLocal;
@@ -387,6 +388,21 @@ static id CBGSafeKVC(id obj, NSString *key) {
     return nil;
 }
 
+// Danh sach chon app (1.3.6): nguon cuoc goi dang bi TAT trong Cai dat thi bong bong
+// khong tiep quan — de nguyen man hinh goi goc cua nguon do, log 1 lan moi cuoc goi.
+- (BOOL)gateCurrentCallIfDisabled {
+    NSString *src = self.sourceBundleID;
+    if (!src.length || CBGAppEnabled(src)) return NO;
+    if (![self.gatedLoggedUUID isEqualToString:self.primaryUUID]) {
+        self.gatedLoggedUUID = [self.primaryUUID copy];
+        CBGLog(@"[APP] Bo qua cuoc goi tu %@ — ung dung nay dang TAT trong Cai dat > Ung dung ap dung", src);
+    }
+    [self hideAllViews];
+    self.mode = CBGModeNone;
+    self.primaryUUID = nil;
+    return YES;
+}
+
 - (void)refreshCalls {
     if (!CBGPrefEnabled()) return;
     NSArray<CXCall *> *calls = self.observer.calls;
@@ -423,6 +439,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
         BOOL isNew = ![self.primaryUUID isEqualToString:active.UUID.UUIDString];
         self.primaryUUID = active.UUID.UUIDString;
         [self configureDisplayForCall:active isNew:isNew];
+        if ([self gateCurrentCallIfDisabled]) return;
         if (active.hasConnected && !self.connectedDate) self.connectedDate = [NSDate date];
         if (active.isOnHold != self.lastHold) {
             self.lastHold = active.isOnHold;
@@ -447,6 +464,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
         BOOL wasShowing = (self.mode == CBGModeIncoming && !self.incomingView.hidden);
         self.primaryUUID = ringing.UUID.UUIDString;
         [self configureDisplayForCall:ringing isNew:isNew];
+        if ([self gateCurrentCallIfDisabled]) return;
         self.mode = CBGModeIncoming;
         if (!wasShowing) [self showIncoming];
         else [self.incomingView updateWithState:self.display];
@@ -690,7 +708,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
     if (animated) {
         // Crossfade 2 chieu: nac cu mo dan + thu nhe trong luc nac moi no ra — chuyen dong lien mach,
         // khong con canh cat dut (nac cu bien mat tuc thi) nhu cac ban truoc
-        [target playMorphBlurWithDuration:0.30]; // blur "chay" cung luc phong/thu (1.3.3)
+        [target playMorphBlurWithDuration:0.30]; // blur "chay" cung luc phong/thu (1.3.6)
         target.transform = CGAffineTransformMakeScale(0.94, 0.94);
         target.alpha = 0.0;
         [UIView animateWithDuration:0.30 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
@@ -1109,27 +1127,99 @@ static id CBGSafeKVC(id obj, NSString *key) {
     [self updateVisibleViews];
     [self noteInteraction];
 }
-- (void)bubbleToggleSpeaker {
-    // Doi duong tieng qua TUCallCenter (do runtime); khong do duoc thi ghi log va giu trang thai cuc bo
-    BOOL target = !self.speakerLocal;
-    BOOL done = NO;
+// 1.3.6: ban cu chi thu MOT selector doan (setSpeakerEnabled:) — khong co la loa chet han.
+// Ban nay: duong chinh = routeList -> pickRoute: (dung co che danh sach duong tieng cua may),
+// du phong = setSpeakerEnabled:; doc lai pickedRoute sau 0.6s de trang thai theo dung thuc te.
+- (id)tuCallCenterShared {
     Class tuCls = NSClassFromString(@"TUCallCenter");
-    if (tuCls) {
-        @try {
-            id center = ((id (*)(id, SEL))objc_msgSend)((id)tuCls, @selector(sharedInstance));
+    if (!tuCls) return nil;
+    @try {
+        if ([(id)tuCls respondsToSelector:@selector(sharedInstance)])
+            return ((id (*)(id, SEL))objc_msgSend)((id)tuCls, @selector(sharedInstance));
+    } @catch (NSException *e) {}
+    return nil;
+}
+- (BOOL)tuRouteFlag:(id)route selector:(NSString *)selName {
+    SEL sel = NSSelectorFromString(selName);
+    if (!route || ![route respondsToSelector:sel]) return NO;
+    @try { return ((BOOL (*)(id, SEL))objc_msgSend)(route, sel); } @catch (NSException *e) { return NO; }
+}
+- (BOOL)tuPickRouteForSpeaker:(BOOL)wantSpeaker center:(id)center {
+    id rl = CBGSafeKVC(center, @"routeList");
+    if (![rl isKindOfClass:[NSArray class]] || [(NSArray *)rl count] == 0) {
+        CBGLog(@"[LOA] routeList rong/khong doc duoc — bo qua duong pickRoute:");
+        return NO;
+    }
+    id chosen = nil; id fallback = nil;
+    for (id route in (NSArray *)rl) {
+        BOOL sp = [self tuRouteFlag:route selector:@"isSpeaker"];
+        BOOL rc = [self tuRouteFlag:route selector:@"isReceiver"];
+        BOOL df = [self tuRouteFlag:route selector:@"isDefaultRoute"];
+        NSString *nm = CBGSafeKVC(route, @"name") ?: CBGSafeKVC(route, @"localizedName") ?: @"?";
+        CBGLog(@"[LOA] duong tieng: %@ | loa=%@ nghe-tai=%@ mac-dinh=%@", nm, sp ? @"CO" : @"-", rc ? @"CO" : @"-", df ? @"CO" : @"-");
+        if (wantSpeaker) {
+            if (sp && !chosen) chosen = route;
+        } else {
+            if (rc && !chosen) chosen = route;
+            if (df && !fallback) fallback = route;
+            if (!sp && !fallback) fallback = route;
+        }
+    }
+    if (!chosen) chosen = fallback;
+    if (!chosen) { CBGLog(@"[LOA] khong thay duong tieng phu hop trong routeList"); return NO; }
+    SEL sel = NSSelectorFromString(@"pickRoute:");
+    if (![center respondsToSelector:sel]) { CBGLog(@"[LOA] TUCallCenter khong co pickRoute:"); return NO; }
+    @try {
+        ((void (*)(id, SEL, id))objc_msgSend)(center, sel, chosen);
+        CBGLog(@"[LOA] pickRoute: -> %@ (muon loa: %@)", CBGSafeKVC(chosen, @"name") ?: @"?", wantSpeaker ? @"BAT" : @"TAT");
+        return YES;
+    } @catch (NSException *e) {
+        CBGLog(@"[LOA] pickRoute: LOI %@", e.reason ?: @"");
+        return NO;
+    }
+}
+- (void)bubbleToggleSpeaker {
+    BOOL target = !self.speakerLocal;
+    CBGLog(@"Nut Loa ngoai -> %@", target ? @"BAT" : @"TAT");
+    id center = [self tuCallCenterShared];
+    BOOL done = NO;
+    if (center) {
+        done = [self tuPickRouteForSpeaker:target center:center];
+        if (!done) {
             SEL sel = NSSelectorFromString(@"setSpeakerEnabled:");
             if ([center respondsToSelector:sel]) {
-                ((void (*)(id, SEL, BOOL))objc_msgSend)(center, sel, target);
-                done = YES;
+                @try {
+                    ((void (*)(id, SEL, BOOL))objc_msgSend)(center, sel, target);
+                    done = YES;
+                    CBGLog(@"[LOA] setSpeakerEnabled: -> %@ (duong du phong)", target ? @"BAT" : @"TAT");
+                } @catch (NSException *e) { CBGLog(@"[LOA] setSpeakerEnabled: LOI %@", e.reason ?: @""); }
+            } else {
+                CBGLog(@"[LOA] TUCallCenter khong co setSpeakerEnabled: — ca 2 duong deu truot");
             }
-        } @catch (NSException *e) { done = NO; }
+        }
+    } else {
+        CBGLog(@"[LOA] khong lay duoc TUCallCenter sharedInstance");
     }
-    if (!done) CBGLog(@"Loa ngoai: khong tim thay duong setSpeakerEnabled: tren TUCallCenter — chi doi trang thai hien thi, can kiem chung tren may");
     self.speakerLocal = target;
     self.display.speakerOn = target;
     [self updateVisibleViews];
-    CBGLog(@"Nut Loa ngoai -> %@", target ? @"BAT" : @"TAT");
     [self noteInteraction];
+    if (done) {
+        // Doc lai duong tieng thuc te sau 0.6s: neu may khong nghe theo thi sua trang thai + log
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            id c2 = [self tuCallCenterShared];
+            id pr = c2 ? (CBGSafeKVC(c2, @"pickedRoute") ?: CBGSafeKVC(c2, @"currentRoute")) : nil;
+            if (pr) {
+                BOOL realSpeaker = [self tuRouteFlag:pr selector:@"isSpeaker"];
+                CBGLog(@"[LOA] doc lai sau 0.6s: duong hien tai = %@ (loa=%@)", CBGSafeKVC(pr, @"name") ?: @"?", realSpeaker ? @"CO" : @"KHONG");
+                if (realSpeaker != self.speakerLocal) {
+                    self.speakerLocal = realSpeaker;
+                    self.display.speakerOn = realSpeaker;
+                    [self updateVisibleViews];
+                }
+            }
+        });
+    }
 }
 - (void)bubbleSpeakerLongPress:(UIView *)sender {
     [self presentRoutePickerFrom:sender];
@@ -1215,6 +1305,10 @@ static id CBGSafeKVC(id obj, NSString *key) {
     [self openOwningApp];
 }
 - (void)openOwningApp {
+    // 1.3.6: bao agent trong app (Messenger/Zalo) HIEN LAI giao dien goi cua app truoc khi mo —
+    // agent dang che nen app vi bong bong da thay; nguoi dung bam Video/avatar la can thay app.
+    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+        CFSTR("com.anhdang.callbubbleglass/showappui"), NULL, NULL, true);
     NSString *bid = self.sourceBundleID.length ? self.sourceBundleID : @"com.apple.mobilephone";
     if ([bid.lowercaseString containsString:@"telephony"]) bid = @"com.apple.mobilephone";
     Class wsCls = NSClassFromString(@"LSApplicationWorkspace");
@@ -1535,6 +1629,10 @@ static NSString *CBGFrontmostBundleID(void) {
     CBGLog(@"Nut khoi dong: app phia truoc = %@ -> %@",
            front ?: @"(khong do duoc)",
            info ? [NSString stringWithFormat:@"mo panel 'Goi qua %@'", info[@"name"]] : @"mo ban phim quay so SIM");
+    if (info && !CBGAppEnabled(front)) {
+        CBGLog(@"[APP] %@ dang TAT trong Cai dat > Ung dung ap dung — mo ban phim SIM thay vi panel app", info[@"name"]);
+        info = nil;
+    }
     if (info) {
         self.chatBundleID = front;
         self.chatInfo = info;
