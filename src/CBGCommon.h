@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.5 — khai bao dung chung (prefs, log, duong dan asset)
+// CallBubble Glass 1.2.6 — khai bao dung chung (prefs, log, duong dan asset)
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 
@@ -56,5 +56,6 @@ NSString *CBGMaskedHandle(NSString *raw);                // che so dien thoai: g
 // Bundle asset nam o <jbroot>/Library/CallBubbleGlass.bundle (36 PNG @2x/@3x)
 NSBundle *_Nullable CBGAssetBundle(void);
 UIImage *_Nullable CBGAssetImage(NSString *name); // tra nil + ghi log neu thieu file
+UIImage *_Nullable CBGGlyph(NSString *name, CGFloat pointSize, UIColor *color); // SF Symbol to mau san (dung chung Views + Manager)
 
 NS_ASSUME_NONNULL_END

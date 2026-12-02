@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.5 — prefs + log + asset (CBGCommon)
+// CallBubble Glass 1.2.6 — prefs + log + asset (CBGCommon)
 #import "CBGCommon.h"
 #import <UIKit/UIKit.h>
 #include <fcntl.h>
@@ -151,7 +151,7 @@ void CBGLogD(NSString *format, ...) {
 
 void CBGLogSessionHeader(void) {
     UIDevice *d = [UIDevice currentDevice];
-    CBGLog(@"=== CallBubble Glass 1.2.5 | iOS %@ | %@ | bat log chi tiet: %@ ===",
+    CBGLog(@"=== CallBubble Glass 1.2.6 | iOS %@ | %@ | bat log chi tiet: %@ ===",
            d.systemVersion, d.model, CBGPrefDetailedLog() ? @"CO" : @"KHONG");
 }
 
@@ -188,4 +188,11 @@ UIImage *CBGAssetImage(NSString *name) {
     UIImage *img = [UIImage imageNamed:name inBundle:b compatibleWithTraitCollection:nil];
     if (!img) CBGLog(@"LOI: thieu asset '%@' trong bundle", name);
     return img;
+}
+
+UIImage *CBGGlyph(NSString *name, CGFloat pointSize, UIColor *color) {
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pointSize weight:UIImageSymbolWeightSemibold];
+    UIImage *img = [UIImage systemImageNamed:name withConfiguration:cfg];
+    if (!img) return nil;
+    return [img imageWithTintColor:color renderingMode:UIImageRenderingModeAlwaysOriginal];
 }

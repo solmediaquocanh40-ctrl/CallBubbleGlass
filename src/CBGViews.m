@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.5 — view bong bong.
+// CallBubble Glass 1.2.6 — view bong bong.
 // Nguyen tac: chi dung asset PNG lam tam kinh + 1 lop blur runtime duy nhat (khong long blur),
 // noi dung la phan tu rieng neo bang frame tinh lai trong layoutSubviews (khong khoa khung luc khoi tao).
 #import "CBGViews.h"
@@ -15,13 +15,6 @@ static UIColor *CBGTextSecondary(void) { return [CBGHex(0xF5F5F4) colorWithAlpha
 static UIColor *CBGMint(void) { return CBGHex(0x66E3B4); }
 static UIColor *CBGAcceptGreen(void) { return CBGHex(0x30D158); }
 static UIColor *CBGEndRed(void) { return CBGHex(0xFF453A); }
-
-static UIImage *CBGGlyph(NSString *name, CGFloat pointSize, UIColor *color) {
-    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pointSize weight:UIImageSymbolWeightSemibold];
-    UIImage *img = [UIImage systemImageNamed:name withConfiguration:cfg];
-    if (!img) return nil;
-    return [img imageWithTintColor:color renderingMode:UIImageRenderingModeAlwaysOriginal];
-}
 
 static UILabel *CBGLabel(NSString *text, UIFont *font, UIColor *color, NSTextAlignment align) {
     UILabel *l = [[UILabel alloc] init];

@@ -1,4 +1,4 @@
-// CallBubble Glass 1.2.5 — CBGManager.
+// CallBubble Glass 1.2.6 — CBGManager.
 // Co che: CXCallObserver (CallKit) nghe moi cuoc goi; nguon + kha nang doc bang cach do
 // TUCall o runtime (co du phong + ghi log day du) vi CallKit cong khai khong cho 2 thong tin nay.
 #import "CBGManager.h"
@@ -133,7 +133,7 @@ static BOOL gCBGWedgeReported = NO;
     UIScreen *screen = [UIScreen mainScreen];
     self.window = [[CBGWindow alloc] initWithFrame:screen.bounds];
     // iOS 16 SpringBoard chay theo scene: cua so khong gan scene co the khong duoc ket xuat
-    // (ban 1.2.5: log bao da hien nhung man hinh khong thay gi). Gan scene dang active.
+    // (ban 1.2.6: log bao da hien nhung man hinh khong thay gi). Gan scene dang active.
     UIWindowScene *activeScene = nil;
     for (UIScene *s in [UIApplication sharedApplication].connectedScenes) {
         if (![s isKindOfClass:[UIWindowScene class]]) continue;
@@ -141,7 +141,7 @@ static BOOL gCBGWedgeReported = NO;
         if (!activeScene) activeScene = (UIWindowScene *)s;
     }
     if (activeScene) self.window.windowScene = activeScene;
-    self.window.windowLevel = 5000; // tren app + tren man hinh goi goc (1.2.5 de 1200 — nghi bi nam duoi be mat he thong)
+    self.window.windowLevel = 5000; // tren app + tren man hinh goi goc (1.2.6 de 1200 — nghi bi nam duoi be mat he thong)
     self.window.backgroundColor = [UIColor clearColor];
     self.hostVC = [[UIViewController alloc] init];
     self.hostVC.view.backgroundColor = [UIColor clearColor];
@@ -1143,7 +1143,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
 // App dang o phia truoc (hoi noi bo SpringBoard cung tien trinh — khong do duoc thi tra nil)
 static NSString *CBGFrontmostBundleID(void) {
     // Dang o TRONG SpringBoard: hoi thang SpringBoard bang method noi bo (cung tien trinh, tra loi ngay).
-    // TUYET DOI khong dung SBSCopyFrontmostApplicationDisplayIdentifier nhu ban <= 1.2.5: do la API
+    // TUYET DOI khong dung SBSCopyFrontmostApplicationDisplayIdentifier nhu cac ban <= 1.2.4: do la API
     // client cua SpringBoardServices — no goi dong bo VAO SpringBoard, ma main thread cua SpringBoard
     // lai dang cho chinh no tra loi = tu khoa chet. Bang chung may anh 2026-12-02: cham icon -> dung
     // dung 60 giay -> watchdog giet SpringBoard (file .ips 18:29:51).
