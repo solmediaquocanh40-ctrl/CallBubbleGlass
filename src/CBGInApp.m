@@ -387,7 +387,7 @@ static void CBGCallCallback(CFNotificationCenterRef center, void *observer, CFSt
     CBGExecuteCallRequest();
 }
 
-#pragma mark - Che giao dien goi mac dinh cua app (1.3.6)
+#pragma mark - Che giao dien goi mac dinh cua app (1.3.8)
 
 // Ly do: agent InCallService chi che duoc man hinh goi HE THONG (SIM). Man hinh goi cua
 // Messenger/Zalo nam trong chinh app — phai che ngay trong app nay: khi dang co cuoc goi,
@@ -400,21 +400,11 @@ static NSDate *gSuppressSuspendUntil;
 static BOOL gAppCallActive;
 static BOOL gNoCandidateLogged;
 
-@interface CBGAppUICallObserver : NSObject <CXCallObserverDelegate>
-@end
-@implementation CBGAppUICallObserver
-- (void)callObserverDidChange:(CXCallObserver *)callObserver {
-    BOOL active = NO;
-    for (CXCall *c in callObserver.calls) if (!c.hasEnded) active = YES;
-    if (active != gAppCallActive) {
-        gAppCallActive = active;
-        gNoCandidateLogged = NO;
-        CBGLog(@"[APP-UI] trang thai cuoc goi (nhin tu trong app): %@", active ? @"DANG CO" : @"KHONG CO");
-    }
-}
-@end
+// Trang thai cuoc goi doc bang POLLING (1.3.8): ban delegate viet sai ten selector
+// (callObserverDidChange: khong ton tai — dung la callObserver:callChanged:) va SDK
+// moi khong cho gan .delegate -> build chet 2 loi. Manager phia SpringBoard thuc te
+// cung dang chay bang polling .calls, nen o day gop vao tick 1 giay san co.
 static CXCallObserver *gAppUICallObserver;
-static CBGAppUICallObserver *gAppUICallObserverDelegateKeeper;
 
 static UIWindow *CBGAppKeyWindow(void) {
     for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
@@ -441,7 +431,16 @@ static void CBGRestoreAppCallUI(NSString *why) {
 static NSDate *gGateCheckedAt;
 static BOOL gGateEnabled = YES;
 static void CBGSuppressTick(void) {
-    // Danh sach chon app (1.3.6): app nay bi TAT trong Cai dat thi agent khong che gi ca.
+    {   // Poll trang thai cuoc goi (thay delegate — xem ghi chu 1.3.8 o tren)
+        BOOL active = NO;
+        for (CXCall *c in gAppUICallObserver.calls) if (!c.hasEnded) active = YES;
+        if (active != gAppCallActive) {
+            gAppCallActive = active;
+            gNoCandidateLogged = NO;
+            CBGLog(@"[APP-UI] trang thai cuoc goi (nhin tu trong app): %@", active ? @"DANG CO" : @"KHONG CO");
+        }
+    }
+    // Danh sach chon app (1.3.8): app nay bi TAT trong Cai dat thi agent khong che gi ca.
     // Doc lai toi da 5 giay/lan (invalidate cache) de bat thay doi gan nhu ngay.
     if (!gGateCheckedAt || [[NSDate date] timeIntervalSinceDate:gGateCheckedAt] > 5.0) {
         gGateCheckedAt = [NSDate date];
@@ -494,9 +493,7 @@ static void CBGShowAppUICallback(CFNotificationCenterRef center, void *observer,
 }
 
 static void CBGStartAppUISuppression(void) {
-    gAppUICallObserverDelegateKeeper = [[CBGAppUICallObserver alloc] init];
-    gAppUICallObserver = [[CXCallObserver alloc] init];
-    gAppUICallObserver.delegate = gAppUICallObserverDelegateKeeper;
+    gAppUICallObserver = [[CXCallObserver alloc] init]; // khong delegate — tick 1 giay poll .calls
     BOOL active = NO;
     for (CXCall *c in gAppUICallObserver.calls) if (!c.hasEnded) active = YES;
     gAppCallActive = active;

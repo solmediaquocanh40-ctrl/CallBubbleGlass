@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.6 — prefs + log + asset (CBGCommon)
+// CallBubble Glass 1.3.8 — prefs + log + asset (CBGCommon)
 #import "CBGCommon.h"
 #import <UIKit/UIKit.h>
 #include <fcntl.h>
@@ -58,7 +58,7 @@ BOOL CBGPrefAutoCollapse(void) { return CBGPrefBool(CBGKeyAutoCollapse, YES); }
 BOOL CBGPrefIntegrationSlot(void) { return CBGPrefBool(CBGKeyIntegrationSlot, NO); }
 BOOL CBGPrefDetailedLog(void) { return CBGPrefBool(CBGKeyDetailedLog, YES); }
 BOOL CBGPrefLauncher(void) { return CBGPrefBool(CBGKeyLauncher, YES); }
-// Danh sach chon app (1.3.6): moi nguon cuoc goi mot khoa rieng, mac dinh BAT tat ca.
+// Danh sach chon app (1.3.8): moi nguon cuoc goi mot khoa rieng, mac dinh BAT tat ca.
 // Nguon khong nhan dien duoc -> coi nhu BAT (khong chan nham cuoc goi la).
 BOOL CBGAppEnabled(NSString *bundleID) {
     if (!bundleID.length) return YES;
@@ -175,7 +175,7 @@ void CBGLogD(NSString *format, ...) {
 
 void CBGLogSessionHeader(void) {
     UIDevice *d = [UIDevice currentDevice];
-    CBGLog(@"=== CallBubble Glass 1.3.6 | iOS %@ | %@ | bat log chi tiet: %@ ===",
+    CBGLog(@"=== CallBubble Glass 1.3.8 | iOS %@ | %@ | bat log chi tiet: %@ ===",
            d.systemVersion, d.model, CBGPrefDetailedLog() ? @"CO" : @"KHONG");
 }
 

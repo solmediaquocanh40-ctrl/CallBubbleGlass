@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.6 — view bong bong.
+// CallBubble Glass 1.3.8 — view bong bong.
 // Nguyen tac: chi dung asset PNG lam tam kinh + 1 lop blur runtime duy nhat (khong long blur),
 // noi dung la phan tu rieng neo bang frame tinh lai trong layoutSubviews (khong khoa khung luc khoi tao).
 #import "CBGViews.h"
@@ -599,7 +599,7 @@ static BOOL gCBGMotionLogged = NO;
         [self addSubview:_waveView];
         [self startWavePulse:_waveView];
 
-        // 1.3.6: dai giu may gon lai thanh vien thuoc cam giua the (188x26): gradient cam,
+        // 1.3.8: dai giu may gon lai thanh vien thuoc cam giua the (188x26): gradient cam,
         // 2 vach pause nau dam ben trai, chu gian cach nhe + nhip mo nhe khi dang giu.
         _holdStrip = [[UIView alloc] init];
         _holdStrip.layer.cornerRadius = 12;
@@ -645,7 +645,7 @@ static BOOL gCBGMotionLogged = NO;
         [_minBtn setImage:CBGGlyph(@"chevron.down", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
         [_minBtn addTarget:self action:@selector(onMinimize) forControlEvents:UIControlEventTouchUpInside];
         [self addSubview:_minBtn];
-        // 1.3.6: Ket thuc = dia tron do dung icon btn_decline (anh duyet mau preview-18) —
+        // 1.3.8: Ket thuc = dia tron do dung icon btn_decline (anh duyet mau preview-18) —
         // bo thanh dai + chu, dong bo voi nut tu choi o bong bong goi den.
         _endBtn = [UIButton buttonWithType:UIButtonTypeCustom];
         [_endBtn setImage:CBGAssetImage(@"btn_decline") forState:UIControlStateNormal];
@@ -671,7 +671,7 @@ static BOOL gCBGMotionLogged = NO;
     CGFloat h = self.bounds.size.height;
     UIView *drag = [self viewWithTag:9001];
     drag.frame = CGRectMake((w - 44) / 2.0, 10, 44, 5);
-    // 1.3.6: vien giu may nam tren CUNG cua the (anh duyet mau preview-18); khi dang giu,
+    // 1.3.8: vien giu may nam tren CUNG cua the (anh duyet mau preview-18); khi dang giu,
     // ca khoi avatar/ten/gio/song lui xuong 24pt de vien khong che, khong can bat cu phan nao,
     // tay keo o giua tren cung tam an di (vien cam chiem dung cho do).
     CGFloat topOff = self.holdStrip.hidden ? 0 : 24;
@@ -1342,7 +1342,7 @@ static NSString *CBGPanelTitle(NSInteger tab) {
         [_videoBtn addTarget:self action:@selector(onVideo) forControlEvents:UIControlEventTouchUpInside];
         [_keypadContent addSubview:_videoBtn];
         _callBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-        UIImage *pill = CBGAssetImage(@"btn_end_pill_bg");
+        UIImage *pill = CBGAssetImage(@"btn_call_pill_bg");
         [_callBtn setBackgroundImage:[pill imageWithTintColor:CBGAcceptGreen()] forState:UIControlStateNormal];
         [_callBtn setImage:CBGGlyph(@"phone.fill", 20, [UIColor whiteColor]) forState:UIControlStateNormal];
         [_callBtn setTitle:@"  Gọi" forState:UIControlStateNormal];

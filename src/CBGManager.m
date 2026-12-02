@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.6 — CBGManager.
+// CallBubble Glass 1.3.8 — CBGManager.
 // Co che: CXCallObserver (CallKit) nghe moi cuoc goi; nguon + kha nang doc bang cach do
 // TUCall o runtime (co du phong + ghi log day du) vi CallKit cong khai khong cho 2 thong tin nay.
 #import "CBGManager.h"
@@ -388,7 +388,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
     return nil;
 }
 
-// Danh sach chon app (1.3.6): nguon cuoc goi dang bi TAT trong Cai dat thi bong bong
+// Danh sach chon app (1.3.8): nguon cuoc goi dang bi TAT trong Cai dat thi bong bong
 // khong tiep quan — de nguyen man hinh goi goc cua nguon do, log 1 lan moi cuoc goi.
 - (BOOL)gateCurrentCallIfDisabled {
     NSString *src = self.sourceBundleID;
@@ -708,7 +708,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
     if (animated) {
         // Crossfade 2 chieu: nac cu mo dan + thu nhe trong luc nac moi no ra — chuyen dong lien mach,
         // khong con canh cat dut (nac cu bien mat tuc thi) nhu cac ban truoc
-        [target playMorphBlurWithDuration:0.30]; // blur "chay" cung luc phong/thu (1.3.6)
+        [target playMorphBlurWithDuration:0.30]; // blur "chay" cung luc phong/thu (1.3.8)
         target.transform = CGAffineTransformMakeScale(0.94, 0.94);
         target.alpha = 0.0;
         [UIView animateWithDuration:0.30 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
@@ -1127,7 +1127,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
     [self updateVisibleViews];
     [self noteInteraction];
 }
-// 1.3.6: ban cu chi thu MOT selector doan (setSpeakerEnabled:) — khong co la loa chet han.
+// 1.3.8: ban cu chi thu MOT selector doan (setSpeakerEnabled:) — khong co la loa chet han.
 // Ban nay: duong chinh = routeList -> pickRoute: (dung co che danh sach duong tieng cua may),
 // du phong = setSpeakerEnabled:; doc lai pickedRoute sau 0.6s de trang thai theo dung thuc te.
 - (id)tuCallCenterShared {
@@ -1305,7 +1305,7 @@ static id CBGSafeKVC(id obj, NSString *key) {
     [self openOwningApp];
 }
 - (void)openOwningApp {
-    // 1.3.6: bao agent trong app (Messenger/Zalo) HIEN LAI giao dien goi cua app truoc khi mo —
+    // 1.3.8: bao agent trong app (Messenger/Zalo) HIEN LAI giao dien goi cua app truoc khi mo —
     // agent dang che nen app vi bong bong da thay; nguoi dung bam Video/avatar la can thay app.
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
         CFSTR("com.anhdang.callbubbleglass/showappui"), NULL, NULL, true);

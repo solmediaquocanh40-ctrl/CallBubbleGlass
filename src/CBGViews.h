@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.6 — cac view bong bong (dung asset PNG + 1 lop blur runtime)
+// CallBubble Glass 1.3.8 — cac view bong bong (dung asset PNG + 1 lop blur runtime)
 #import <UIKit/UIKit.h>
 #import "CBGData.h"
 

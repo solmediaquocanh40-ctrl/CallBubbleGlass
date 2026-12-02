@@ -1,4 +1,4 @@
-// CallBubble Glass 1.3.6 — doc du lieu that cua may cho bang goi 4 muc.
+// CallBubble Glass 1.3.8 — doc du lieu that cua may cho bang goi 4 muc.
 // Nguyen tac: moi nguon deu co log [DATA]; nguon nao chua chac thi DO + ghi lai bang chung,
 // khong doan. Loi o bat ky nguon nao chi lam tab do trong, khong anh huong phan con lai.
 #import "CBGData.h"
