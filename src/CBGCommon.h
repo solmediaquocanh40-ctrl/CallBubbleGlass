@@ -1,0 +1,45 @@
+// CallBubble Glass 1.0.1 — khai bao dung chung (prefs, log, duong dan asset)
+#import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+// ===== Prefs (domain com.anhdang.callbubbleglass) =====
+extern NSString *const CBGPrefsDomain;
+extern NSString *const CBGPrefsChangedNotification; // Darwin notification
+
+extern NSString *const CBGKeyEnabled;        // BOOL, mac dinh YES
+extern NSString *const CBGKeyTransparency;   // NSNumber 0..100, mac dinh 70
+extern NSString *const CBGKeyMinimizeStyle;  // NSNumber: 0 = dau tron + pill gio, 1 = chi dau tron, 2 = tab mep
+extern NSString *const CBGKeyAutoCollapse;   // BOOL, mac dinh YES (the lon de yen 4s tu roi xuong thanh gon)
+extern NSString *const CBGKeyIntegrationSlot;// BOOL, mac dinh NO (o dia du phong cho tweak khac)
+extern NSString *const CBGKeyDetailedLog;    // BOOL, mac dinh YES
+extern NSString *const CBGKeyLauncher;       // BOOL, mac dinh YES (nut khoi dong khi chua co cuoc goi)
+
+// Doc prefs hien tai (co ap dung mac dinh)
+BOOL CBGPrefEnabled(void);
+NSInteger CBGPrefTransparency(void);
+NSInteger CBGPrefMinimizeStyle(void);
+BOOL CBGPrefAutoCollapse(void);
+BOOL CBGPrefIntegrationSlot(void);
+BOOL CBGPrefDetailedLog(void);
+BOOL CBGPrefLauncher(void);
+
+// Vi tri da nho theo trang thai (luu dang "fracX,fracY" 0..1)
+void CBGSavePosition(NSString *stateKey, double fracX, double fracY);
+BOOL CBGLoadPosition(NSString *stateKey, double *fracX, double *fracY);
+
+// ===== Log =====
+// File: /var/mobile/Documents/CallBubbleGlass.log — ghi noi tiep O_APPEND, tu cat o 2 MB.
+void CBGLogWrite(NSString *line);                       // ghi truc tiep 1 dong (da co moc thoi gian)
+void CBGLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);   // log thuong
+void CBGLogD(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);  // chi ghi khi bat "Ghi log chi tiet"
+void CBGLogSessionHeader(void);                          // dong dau phien: phien ban + iOS + may
+NSString *CBGMaskedHandle(NSString *raw);                // che so dien thoai: giu 3 so dau + 2 so cuoi
+
+// ===== Asset =====
+// Bundle asset nam o <jbroot>/Library/CallBubbleGlass.bundle (36 PNG @2x/@3x)
+NSBundle *_Nullable CBGAssetBundle(void);
+UIImage *_Nullable CBGAssetImage(NSString *name); // tra nil + ghi log neu thieu file
+
+NS_ASSUME_NONNULL_END

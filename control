@@ -1,0 +1,9 @@
+Package: com.anhdang.callbubbleglass
+Name: CallBubble Glass
+Version: 1.0.1
+Architecture: iphoneos-arm
+Description: Giao dien cuoc goi dang bong bong chat Liquid Glass — keo tha tu do, thu nho thanh dau tron / thanh gon / nut mep, ban phim DTMF ngay trong bong bong. Ap dung cho cuoc goi SIM, FaceTime va cac app qua CallKit (Messenger, Zalo, WhatsApp...) voi luoi nut tu thich ung theo kha nang tung cuoc goi. Chi thay lop hien thi, cuoc goi van chay nguyen ban nen khong dung cac tweak ghi am / chan cuoc goi. Co nhat ky loi tai /var/mobile/Documents/CallBubbleGlass.log (xem va chia se ngay trong Cai dat). Ban 1.0.1: THEM nut khoi dong + ban phim quay so de CHU DONG GOI ngay tu bong bong khi chua co cuoc goi (ban 1.0.0 thieu mat phan nay) — cham nut khoi dong noi o mep man hinh de mo ban phim, goi thoai hoac goi video FaceTime, co duong du phong mo app Dien thoai neu CallKit tu choi. Ban 1.0.0: bong bong goi den, the lon 6 nut, thanh gon, pill gio, dau tron + quat 3 nut khi an giu, muc do trong suot kinh tuy chinh trong Cai dat.
+Maintainer: Anh Dang
+Author: Anh Dang
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000)

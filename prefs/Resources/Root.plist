@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Bong bóng cuộc gọi</string>
+			<key>footerText</key>
+			<string>Bong bóng chỉ thay lớp hiển thị — cuộc gọi vẫn chạy nguyên bản CallKit nên không đụng các tweak ghi âm / chặn cuộc gọi. Màn hình gọi gốc vẫn mở được bằng cách chạm vào avatar trên thẻ lớn.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>enabled</string>
+			<key>label</key>
+			<string>Bật CallBubble Glass</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>launcher</string>
+			<key>label</key>
+			<string>Hiện nút khởi động khi không có cuộc gọi (chạm để quay số ngay từ bong bóng)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Kính</string>
+			<key>footerText</key>
+			<string>Kéo cao = kính trong hơn, nhìn xuyên qua rõ hơn. Kéo thấp = kính đục hơn, chữ và nút dễ đọc hơn khi nền sáng hoặc nhiều chi tiết. Áp dụng ngay, không cần respring.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>70</real>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>transparency</string>
+			<key>label</key>
+			<string>Độ trong suốt kính</string>
+			<key>min</key>
+			<real>0</real>
+			<key>max</key>
+			<real>100</real>
+			<key>showValue</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSStaticTextCell</string>
+			<key>id</key>
+			<string>transparencyValue</string>
+			<key>label</key>
+			<string>Độ trong suốt hiện tại: 70 / 100</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Thu nhỏ &amp; hành vi</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>default</key>
+			<integer>0</integer>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>key</key>
+			<string>minimizeStyle</string>
+			<key>label</key>
+			<string>Kiểu khi thu nhỏ</string>
+			<key>titles</key>
+			<array>
+				<string>Đầu tròn + pill giờ</string>
+				<string>Chỉ đầu tròn</string>
+				<string>Tab kính ở mép</string>
+			</array>
+			<key>values</key>
+			<array>
+				<integer>0</integer>
+				<integer>1</integer>
+				<integer>2</integer>
+			</array>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>autoCollapse</string>
+			<key>label</key>
+			<string>Thẻ lớn để yên 4 giây tự thu xuống thanh gọn</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>integrationSlot</string>
+			<key>label</key>
+			<string>Hiện ô đĩa dự phòng cho tweak khác (hàng dưới thẻ lớn)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Nhật ký (để sửa lỗi)</string>
+			<key>footerText</key>
+			<string>File: /var/mobile/Documents/CallBubbleGlass.log — tự cắt ở 2 MB. Ghi nguồn cuộc gọi, khả năng đọc được, nút nào bị ẩn và vì sao, mọi thao tác và lỗi. Không ghi âm, không nội dung cuộc gọi, số điện thoại đã che bớt.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.anhdang.callbubbleglass</string>
+			<key>key</key>
+			<string>detailedLog</string>
+			<key>label</key>
+			<string>Ghi log chi tiết</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>viewLog</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Xem nhật ký</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>shareLog</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Chia sẻ nhật ký</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>clearLog</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Xoá nhật ký</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>CallBubble Glass 1.0.1 — com.anhdang.callbubbleglass. Áp dụng cho SIM, FaceTime và app qua CallKit (Messenger, Zalo, WhatsApp...). Sau khi cài bản mới: respring rồi gọi thử trước khi đánh giá.</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>CallBubble Glass</string>
+</dict>
+</plist>
